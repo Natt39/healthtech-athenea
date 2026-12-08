@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HealthTech by Athenea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Marca reutilizable (escudo simple). Cámbiala por tu logo real: <img src="logo_athenea.png" alt="Athenea"> -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="marca" viewBox="0 0 64 64">
+    <path d="M32 4 56 14v18c0 14-10 24-24 28C18 56 8 46 8 32V14z" fill="#0D7377"/>
+    <circle cx="24" cy="28" r="5" fill="#fff"/><circle cx="40" cy="28" r="5" fill="#fff"/>
+    <circle cx="24" cy="28" r="2" fill="#08494C"/><circle cx="40" cy="28" r="2" fill="#08494C"/>
+    <path d="M28 36l4 5 4-5z" fill="#fff"/>
+    <path d="M18 16l8 4M46 16l-8 4" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<!-- ============ VISTA 1: Acceso y registro ============ -->
+<main id="vistaAuth" class="auth">
+  <section class="auth-tarjeta" aria-labelledby="tituloAuth">
+    <div class="marca"><svg><use href="#marca"/></svg><div>HealthTech<small>by Athenea</small></div></div>
+
+    <div id="bloqueLogin">
+      <h1 id="tituloAuth">Bienvenido</h1>
+      <p class="suave" style="text-align:center">Tu pastillero y tu ficha de emergencia, en un solo lugar.</p>
+      <form id="formLogin" novalidate>
+        <div class="campo"><label for="loginEmail">Correo electrónico</label>
+          <input id="loginEmail" type="email" autocomplete="email" required></div>
+        <div class="campo"><label for="loginPassword">Contraseña</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" required></div>
+        <button class="btn btn-ancho" type="submit">Ingresar</button>
+      </form>
+      <p id="mensajeLogin" class="msg" role="status" aria-live="polite"></p>
+      <p style="text-align:center;margin:0">¿No tienes cuenta? <button id="irRegistro" class="enlace" type="button">Crear cuenta</button></p>
+    </div>
+
+    <div id="bloqueRegistro" class="hidden">
+      <h1>Crear cuenta</h1>
+      <form id="formRegistro" novalidate>
+        <div class="campo"><label for="regNombre">Nombre completo</label>
+          <input id="regNombre" type="text" autocomplete="name" required minlength="2"></div>
+        <div class="campo"><label for="regEmail">Correo electrónico</label>
+          <input id="regEmail" type="email" autocomplete="email" required></div>
+        <div class="campo"><label for="regPassword">Contraseña (mínimo 8 caracteres)</label>
+          <input id="regPassword" type="password" autocomplete="new-password" required minlength="8"></div>
+        <label class="suave" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:12px">
+          <input id="regTerminos" type="checkbox" required style="width:24px;height:24px;flex:none">
+          Acepto el tratamiento de mis datos de salud para el funcionamiento de la aplicación.</label>
+        <button class="btn btn-ancho" type="submit">Crear cuenta</button>
+      </form>
+      <p id="mensajeRegistro" class="msg" role="status" aria-live="polite"></p>
+      <p style="text-align:center;margin:0">¿Ya tienes cuenta? <button id="irLogin" class="enlace" type="button">Iniciar sesión</button></p>
+    </div>
+  </section>
+</main>
+
+<!-- ============ Cabecera común (paciente y profesional) ============ -->
+<header id="cabecera" class="barra hidden">
+  <div class="marca"><svg><use href="#marca"/></svg><div>HealthTech<small>by Athenea</small></div></div>
+  <div class="usuario"><span>Hola, <strong id="nombreUsuario">—</strong></span>
+    <button id="btnSalir" class="btn btn-claro" type="button">Salir</button></div>
+</header>
+
+<!-- ============ VISTAS 2 y 3: Panel del PACIENTE ============ -->
+<main id="vistaPaciente" class="contenedor hidden">
+  <div class="rejilla">
+
+    <!-- Vista 2: Pastillero diario -->
+    <section class="tarjeta ancho" aria-labelledby="tituloHoy">
+      <div class="fila"><h1 id="tituloHoy">Pastillero de hoy</h1><span id="fechaHoy" class="suave"></span></div>
+      <div id="tomasHoy" aria-live="polite"><p class="suave">Cargando…</p></div>
+      <p class="aviso">Esta aplicación no reemplaza a tu médico: no cambies tu dosis sin consultar.</p>
+    </section>
+
+    <!-- Vista 3a: Mis tratamientos -->
+    <section class="tarjeta" aria-labelledby="tituloTrat">
+      <h2 id="tituloTrat">Mis tratamientos</h2>
+      <form id="formMedicamento" novalidate>
+        <div class="dos-col">
+          <div class="campo"><label for="medNombre">Medicamento</label><input id="medNombre" type="text" placeholder="Ej: Enalapril" required></div>
+          <div class="campo"><label for="medPatologia">Patología (opcional)</label><input id="medPatologia" type="text" placeholder="Ej: Hipertensión"></div>
+          <div class="campo"><label for="medUnidad">Unidad</label><input id="medUnidad" type="text" placeholder="Ej: 10 mg" required></div>
+          <div class="campo"><label for="medHora">Hora de toma</label><input id="medHora" type="time" value="08:00" required></div>
+        </div>
+        <fieldset style="border:0;padding:0;margin:0 0 12px">
+          <legend class="suave">Dosis por día (1, 1/2, 1/4 o 1+1/2; vacío = no se toma)</legend>
+          <div class="dias campo">
+            <input id="dia-lunes" placeholder="Lu" aria-label="Lunes"><input id="dia-martes" placeholder="Ma" aria-label="Martes">
+            <input id="dia-miercoles" placeholder="Mi" aria-label="Miércoles"><input id="dia-jueves" placeholder="Ju" aria-label="Jueves">
+            <input id="dia-viernes" placeholder="Vi" aria-label="Viernes"><input id="dia-sabado" placeholder="Sa" aria-label="Sábado">
+            <input id="dia-domingo" placeholder="Do" aria-label="Domingo">
+          </div>
+        </fieldset>
+        <button class="btn btn-ancho" type="submit">Guardar tratamiento</button>
+        <p id="mensajeMed" class="msg" role="status" aria-live="polite"></p>
+      </form>
+      <h3 style="margin-top:14px">Lista activa</h3>
+      <ul id="listaMedicamentos" class="lista"><li class="suave">Cargando…</li></ul>
+    </section>
+
+    <!-- Vista 3b: Ficha crítica -->
+    <section class="tarjeta" aria-labelledby="tituloFicha">
+      <h2 id="tituloFicha">Ficha crítica de emergencia</h2>
+      <p class="suave">Es lo primero que verá un profesional si activas el botón de pánico.</p>
+      <form id="formFicha" novalidate>
+        <div class="campo"><label for="fichaGrupo">Grupo sanguíneo</label>
+          <select id="fichaGrupo"><option value="">No lo sé</option>
+            <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+            <option>AB+</option><option>AB-</option><option>O+</option><option>O-</option></select></div>
+        <div class="campo"><label for="fichaAlergias">Alergias (separadas por coma)</label><input id="fichaAlergias" type="text" placeholder="Ej: Penicilina, Látex"></div>
+        <div class="campo"><label for="fichaCondiciones">Condiciones de base (separadas por coma)</label><input id="fichaCondiciones" type="text" placeholder="Ej: Diabetes tipo 2"></div>
+        <div class="dos-col">
+          <div class="campo"><label for="fichaContactoNombre">Contacto de emergencia</label><input id="fichaContactoNombre" type="text" placeholder="Nombre"></div>
+          <div class="campo"><label for="fichaContactoTel">Teléfono</label><input id="fichaContactoTel" type="tel" placeholder="+56 9 1234 5678"></div>
+        </div>
+        <button class="btn btn-ancho" type="submit">Guardar ficha</button>
+        <p id="mensajeFicha" class="msg" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </div>
+</main>
+
+<!-- ============ Barra fija de PÁNICO (solo paciente) ============ -->
+<div id="barraPanico" class="barra-panico hidden">
+  <a class="btn btn-claro llamar-131" href="tel:131" aria-label="Llamar al 131, servicio de urgencia">📞 Llamar al 131</a>
+  <button id="btnPanico" class="btn-panico" type="button">🚨 Emergencia</button>
+</div>
+
+<!-- Ventana de confirmación (evita activarlo por accidente) -->
+<dialog id="dlgConfirmar" aria-labelledby="tituloConfirmar">
+  <form method="dialog" class="dialogo" id="formPanico">
+    <h2 id="tituloConfirmar">¿Activar emergencia?</h2>
+    <p>Se mostrará tu ficha y tus medicamentos, y se creará una sala de videollamada con un profesional.</p>
+    <div class="campo"><label for="sintoma">¿Qué sientes? (opcional)</label>
+      <input id="sintoma" type="text" maxlength="255" placeholder="Ej: mareo, dolor de pecho…"></div>
+    <p class="aviso"><strong>Si hay riesgo vital, llama al 131 ahora.</strong> Esta aplicación no reemplaza la atención de urgencia.</p>
+    <div class="fila" style="margin-top:14px">
+      <button class="btn btn-claro" value="cancelar" type="submit">Cancelar</button>
+      <button class="btn btn-peligro" id="btnConfirmarPanico" value="ok" type="submit">Sí, activar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Vista 4: Pantalla de emergencia -->
+<dialog id="dlgEmergencia" aria-labelledby="tituloEmergencia">
+  <div class="dialogo emergencia">
+    <h2 id="tituloEmergencia">Emergencia activada</h2>
+    <a class="grande-131" href="tel:131">📞 Llamar al 131 (SAMU)</a>
+    <a id="enlaceSala" class="btn btn-ancho" href="#" target="_blank" rel="noopener noreferrer">🎥 Abrir videollamada con profesional</a>
+    <p class="suave" id="estadoSala">La sala está lista. Comparte este enlace solo con quien te atienda.</p>
+    <div class="caja"><h3>Mi ficha</h3><div id="emFicha"></div></div>
+    <div class="caja"><h3>Medicación de hoy y últimas 24 h</h3><div id="emMedicacion"></div></div>
+    <p class="aviso"><strong>Importante:</strong> esta aplicación orienta y facilita la comunicación; no diagnostica ni reemplaza la atención presencial.</p>
+    <div class="fila" style="margin-top:14px">
+      <button id="btnCerrarVentana" class="btn btn-claro" type="button">Ocultar</button>
+      <button id="btnCerrarIncidente" class="btn btn-claro" type="button">Ya estoy bien: cerrar incidente</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- ============ Vista 5: Panel del PROFESIONAL (solo lectura) ============ -->
+<main id="vistaProfesional" class="contenedor hidden">
+  <div class="rejilla">
+    <section class="tarjeta" aria-labelledby="tituloIncidentes">
+      <div class="fila"><h1 id="tituloIncidentes">Incidentes abiertos</h1>
+        <button id="btnActualizarIncidentes" class="btn btn-claro" type="button">Actualizar</button></div>
+      <ul id="listaIncidentes" class="lista" aria-live="polite"><li class="suave">Cargando…</li></ul>
+      <p class="aviso">Solo ves pacientes con un incidente abierto. Cada consulta queda registrada en la auditoría.</p>
+    </section>
+    <section class="tarjeta" aria-labelledby="tituloDetalle">
+      <h2 id="tituloDetalle">Detalle (solo lectura)</h2>
+      <div id="detalleIncidente"><p class="suave">Elige un incidente de la lista.</p></div>
+    </section>
+  </div>
+</main>
+
+<!-- Alerta de hora de toma -->
+<div id="alertaToma" class="alerta-toma hidden" role="alert">
+  <h2 id="alertaTitulo" style="color:var(--ciruela)">Es hora de tu medicamento</h2>
+  <p id="alertaDetalle"></p>
+  <button id="alertaOk" class="btn" type="button">Entendido</button>
+</div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
