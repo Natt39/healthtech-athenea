@@ -401,6 +401,22 @@ class CorsYDespliegueTests(APITestCase):
 
 
 # ====================================================== NUEVO (Athenea): patologías y 409
+class DosisLimitesTests(BaseTest):
+    """Hallazgo de la prueba CP-05: la dosis «0» se aceptaba. Ahora se valida el rango."""
+
+    def test_dosis_cero_o_excesiva_se_rechaza_400(self):
+        self.login(self.ana)
+        for dosis in ('0', '00', '0,0', '25', '11'):
+            r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(horarioSemanal={**SEMANA, 'lunes': dosis}))
+            self.assertEqual(r.status_code, 400, dosis)
+
+    def test_dosis_limite_validas(self):
+        self.login(self.ana)
+        for dosis in ('1/4', '0,5', '10', '1+1/2'):
+            r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(horarioSemanal={**SEMANA, 'lunes': dosis}))
+            self.assertEqual(r.status_code, 201, dosis)
+
+
 class PatologiaYDuplicadosTests(BaseTest):
     def setUp(self):
         super().setUp()

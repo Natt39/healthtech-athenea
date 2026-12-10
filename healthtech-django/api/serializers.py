@@ -28,12 +28,27 @@ def limpiar_texto(valor):
     return ' '.join(valor.split())
 
 
+DOSIS_MAXIMA = 10   # comprimidos por toma: más que esto casi seguro es un error de digitación
+
+
+def valor_numerico_dosis(texto):
+    """'1+1/2' -> 1.5 ; '1/4' -> 0.25 ; '2' -> 2.0  (el texto ya pasó DOSIS_RE)."""
+    entero, _, fraccion = texto.replace(',', '.').partition('+') if '+' in texto else ('0', '', texto.replace(',', '.'))
+    if '/' in fraccion:
+        num, den = fraccion.split('/')
+        return float(entero) + int(num) / int(den)
+    return float(entero) + float(fraccion or 0)
+
+
 def validar_dosis(valor):
     texto = '' if valor is None else str(valor).strip()
     if isinstance(valor, bool):
         raise serializers.ValidationError('Dosis inválida.')
     if texto and not DOSIS_RE.match(texto):
         raise serializers.ValidationError(f'Dosis inválida: "{texto}". Usa formatos como 1, 1/2 o 1+1/4.')
+    if texto and not 0 < valor_numerico_dosis(texto) <= DOSIS_MAXIMA:
+        # Corrección encontrada en la prueba CP-05: antes la dosis "0" se aceptaba.
+        raise serializers.ValidationError(f'La dosis debe ser mayor que 0 y de hasta {DOSIS_MAXIMA} comprimidos.')
     return texto
 
 
