@@ -1,19 +1,21 @@
 /* =====================================================================
    HealthTech by Athenea — estilos
-   Paleta: turquesa profundo (calma y confianza) + ciruela SOLO para emergencia.
+   Paleta: índigo (confianza) + magenta del logo Athenea (detalles) + rojo SOLO para emergencia.
    Accesibilidad (WCAG 2.1 AA): letra base 18 px, botones de 48 px o más,
    contraste mayor a 4,5:1 y el color nunca es la única señal (siempre hay texto).
    ===================================================================== */
 :root {
-  --turquesa: #0D7377;        /* acción principal (contraste 5,6:1 con blanco) */
-  --turquesa-oscuro: #08494C; /* títulos */
-  --turquesa-suave: #E3F3F3;  /* fondos de tarjetas */
-  --ciruela: #9D174D;         /* EXCLUSIVO del botón de pánico y alertas críticas (7,9:1 con blanco) */
-  --ciruela-suave: #FCE7F0;
-  --texto: #16302F;
-  --texto-suave: #4A6362;
-  --borde: #C9DEDE;
-  --fondo: #F4FAFA;
+  --primario: #3730A3;          /* acción principal: índigo (contraste 9,9:1 con blanco) */
+  --primario-oscuro: #1E1B5E;   /* títulos (15,3:1) */
+  --primario-suave: #ECEBFB;    /* fondos de tarjetas */
+  --acento: #A3166F;            /* magenta del logo Athenea: etiquetas y detalles (7,2:1) */
+  --acento-suave: #FBE8F3;
+  --emergencia: #C81E3A;        /* EXCLUSIVO del botón de pánico y alertas críticas (5,7:1) */
+  --emergencia-suave: #FDE8EC;
+  --texto: #1F2142;
+  --texto-suave: #55587A;
+  --borde: #D5D6EC;
+  --fondo: #F6F6FD;
   --blanco: #FFFFFF;
   --radio: 16px;
 }
@@ -24,38 +26,38 @@ body {
   font: 18px/1.5 'Poppins', system-ui, sans-serif;
 }
 body.con-panico { padding-bottom: 110px; }      /* deja espacio para la barra fija de emergencia */
-h1, h2, h3 { color: var(--turquesa-oscuro); line-height: 1.25; margin: 0 0 8px; }
+h1, h2, h3 { color: var(--primario-oscuro); line-height: 1.25; margin: 0 0 8px; }
 h1 { font-size: 1.6rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; }
 .hidden { display: none !important; }
 .suave { color: var(--texto-suave); font-size: .9rem; }
 button, input, select { font: inherit; }
 button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 3px solid var(--turquesa); outline-offset: 3px;
+  outline: 3px solid var(--primario); outline-offset: 3px;
 }
 
 /* ---------- Marca ---------- */
-.marca { display: flex; align-items: center; gap: 10px; color: var(--turquesa-oscuro); font-weight: 600; }
+.marca { display: flex; align-items: center; gap: 10px; color: var(--primario-oscuro); font-weight: 600; }
 .marca svg { width: 44px; height: 44px; flex: none; }
 .marca small { display: block; font-weight: 400; color: var(--texto-suave); font-size: .75rem; margin-top: -4px; }
 
 /* ---------- Botones (mínimo 48 px de alto) ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 48px; padding: 10px 20px; border: 2px solid var(--turquesa); border-radius: 12px;
-  background: var(--turquesa); color: var(--blanco); font-weight: 600; cursor: pointer; text-decoration: none;
+  min-height: 48px; padding: 10px 20px; border: 2px solid var(--primario); border-radius: 12px;
+  background: var(--primario); color: var(--blanco); font-weight: 600; cursor: pointer; text-decoration: none;
 }
-.btn:hover { background: var(--turquesa-oscuro); border-color: var(--turquesa-oscuro); }
+.btn:hover { background: var(--primario-oscuro); border-color: var(--primario-oscuro); }
 .btn:disabled { opacity: .55; cursor: not-allowed; }
-.btn-claro { background: var(--blanco); color: var(--turquesa-oscuro); }
-.btn-claro:hover { background: var(--turquesa-suave); color: var(--turquesa-oscuro); }
+.btn-claro { background: var(--blanco); color: var(--primario-oscuro); }
+.btn-claro:hover { background: var(--primario-suave); color: var(--primario-oscuro); }
 .btn-ancho { width: 100%; }
-.btn-peligro { background: var(--ciruela); border-color: var(--ciruela); }
-.btn-peligro:hover { background: #7C1239; border-color: #7C1239; }
+.btn-peligro { background: var(--emergencia); border-color: var(--emergencia); }
+.btn-peligro:hover { background: #9B1630; border-color: #9B1630; }
 
 /* ---------- Autenticación ---------- */
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 20px 14px; }
 .auth-tarjeta { width: min(100%, 460px); background: var(--blanco); border: 1px solid var(--borde);
-  border-radius: 24px; padding: 28px; box-shadow: 0 18px 44px rgba(8, 73, 76, .12); }
+  border-radius: 24px; padding: 28px; box-shadow: 0 18px 44px rgba(30, 27, 94, .12); }
 .auth-tarjeta .marca { justify-content: center; margin-bottom: 14px; }
 .auth-tarjeta h1 { text-align: center; }
 .campo { margin-bottom: 14px; }
@@ -64,10 +66,10 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
   width: 100%; min-height: 48px; padding: 10px 14px; border: 2px solid var(--borde);
   border-radius: 12px; background: var(--blanco); color: var(--texto);
 }
-.campo input:focus, .campo select:focus { border-color: var(--turquesa); }
-.msg { min-height: 24px; margin: 8px 0 0; font-size: .9rem; color: var(--ciruela); font-weight: 600; }
-.msg.ok { color: var(--turquesa-oscuro); }
-.enlace { background: none; border: 0; color: var(--turquesa); text-decoration: underline; font-weight: 600; cursor: pointer; padding: 6px; min-height: 44px; }
+.campo input:focus, .campo select:focus { border-color: var(--primario); }
+.msg { min-height: 24px; margin: 8px 0 0; font-size: .9rem; color: var(--emergencia); font-weight: 600; }
+.msg.ok { color: var(--primario-oscuro); }
+.enlace { background: none; border: 0; color: var(--primario); text-decoration: underline; font-weight: 600; cursor: pointer; padding: 6px; min-height: 44px; }
 
 /* ---------- Panel ---------- */
 .barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -77,18 +79,18 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
 .rejilla { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 860px) { .rejilla { grid-template-columns: 1.1fr .9fr; } .ancho { grid-column: 1 / -1; } }
 .tarjeta { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio); padding: 20px; min-width: 0; }
-.aviso { padding: 12px 14px; border-radius: 12px; background: var(--turquesa-suave); font-size: .9rem; margin: 10px 0 0; }
+.aviso { padding: 12px 14px; border-radius: 12px; background: var(--primario-suave); font-size: .9rem; margin: 10px 0 0; }
 
 /* ---------- Pastillero diario ---------- */
 .toma { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center;
   padding: 14px; border: 2px solid var(--borde); border-radius: 14px; margin-bottom: 10px; }
-.toma.hora { border-color: var(--turquesa); background: var(--turquesa-suave); }
+.toma.hora { border-color: var(--primario); background: var(--primario-suave); }
 .toma.hecha { opacity: .75; }
-.toma .hora-texto { font-size: 1.35rem; font-weight: 700; color: var(--turquesa-oscuro); }
+.toma .hora-texto { font-size: 1.35rem; font-weight: 700; color: var(--primario-oscuro); }
 .toma .cantidad { font-size: 1.35rem; font-weight: 700; }   /* dato clave: se lee de un vistazo */
 .toma .info { min-width: 0; overflow-wrap: anywhere; }
-.etiqueta { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--turquesa-suave);
-  color: var(--turquesa-oscuro); font-size: .8rem; font-weight: 600; }
+.etiqueta { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--acento-suave);
+  color: var(--acento); font-size: .8rem; font-weight: 600; }
 @media (max-width: 520px) { .toma { grid-template-columns: 1fr; } }
 
 /* ---------- Tratamientos y formularios ---------- */
@@ -103,22 +105,26 @@ button:focus-visible, input:focus-visible, a:focus-visible, select:focus-visible
 /* ---------- Barra fija de PÁNICO (visible en todo el panel del paciente) ---------- */
 .barra-panico { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px;
   justify-content: center; align-items: center; padding: 12px; background: var(--blanco);
-  border-top: 3px solid var(--ciruela); box-shadow: 0 -8px 24px rgba(157, 23, 77, .18); }
+  border-top: 3px solid var(--emergencia); box-shadow: 0 -8px 24px rgba(200, 30, 58, .18); }
 .btn-panico { min-height: 60px; padding: 10px 26px; font-size: 1.15rem; border-radius: 14px; border: 0;
-  background: var(--ciruela); color: var(--blanco); font-weight: 700; cursor: pointer; }
-.btn-panico:hover { background: #7C1239; }
+  background: var(--emergencia); color: var(--blanco); font-weight: 700; cursor: pointer; }
+.btn-panico:hover { background: #9B1630; }
 .llamar-131 { min-height: 60px; }
 
 /* ---------- Ventanas (emergencia, confirmación) ---------- */
 dialog { width: min(100% - 24px, 560px); border: 0; border-radius: 20px; padding: 0; color: var(--texto); }
-dialog::backdrop { background: rgba(8, 40, 42, .6); }
+dialog::backdrop { background: rgba(20, 18, 60, .6); }
 .dialogo { padding: 22px; }
-.dialogo.emergencia { border-top: 8px solid var(--ciruela); }
+.dialogo.emergencia { border-top: 8px solid var(--emergencia); }
 .grande-131 { display: flex; align-items: center; justify-content: center; min-height: 72px; margin: 10px 0 14px;
-  border-radius: 16px; background: var(--ciruela); color: var(--blanco); font-size: 1.6rem; font-weight: 700; text-decoration: none; }
+  border-radius: 16px; background: var(--emergencia); color: var(--blanco); font-size: 1.6rem; font-weight: 700; text-decoration: none; }
 .caja { border: 1px solid var(--borde); border-radius: 12px; padding: 12px; margin: 10px 0; background: var(--fondo); }
 .caja h3 { margin-bottom: 4px; }
 .alerta-toma { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 30; width: min(94%, 480px);
-  padding: 16px; border: 3px solid var(--ciruela); border-radius: 16px; background: var(--blanco);
-  box-shadow: 0 16px 40px rgba(8, 73, 76, .25); text-align: center; }
+  padding: 16px; border: 3px solid var(--emergencia); border-radius: 16px; background: var(--blanco);
+  box-shadow: 0 16px 40px rgba(30, 27, 94, .25); text-align: center; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Sello del equipo en la pantalla de acceso */
+.sello { text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--borde); }
+.sello img { height: 78px; width: auto; }

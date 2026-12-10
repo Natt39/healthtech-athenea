@@ -623,3 +623,46 @@ class AuditoriaTests(BaseTest):
     def test_la_auditoria_no_se_expone_en_la_api(self):
         self.login(self.admin)
         self.assertEqual(self.client.get(f'{BASE}/auditoria/').status_code, 404)
+
+
+# ====================================================== NUEVO (Athenea): roles (paciente, médico, enfermería, admin)
+class RolesTests(BaseTest):
+    URL = f'{BASE}/panico/'
+
+    def setUp(self):
+        super().setUp()
+        self.enfermera = crear_usuario('enf@correo.cl', rol='enfermero')
+        self.login(self.ana)
+        self.evento_id = self.client.post(self.URL, {}).json()['data']['id']
+
+    def test_el_perfil_devuelve_el_rol_correcto(self):
+        esperado = {self.ana: 'paciente', self.medico: 'medico', self.enfermera: 'enfermero', self.admin: 'admin'}
+        for usuario, rol in esperado.items():
+            self.login(usuario)
+            self.assertEqual(self.client.get(f'{BASE}/auth/perfil/').json()['data']['rol'], rol)
+
+    def test_enfermeria_tiene_los_mismos_permisos_de_solo_lectura_que_medico(self):
+        self.login(self.enfermera)
+        self.assertEqual(self.client.get(f'{self.URL}{self.evento_id}/').status_code, 200)
+        self.assertEqual(self.client.post(self.URL, {}).status_code, 403)
+        self.assertEqual(self.client.post(f'{self.URL}{self.evento_id}/cerrar/').status_code, 403)
+        self.assertEqual(self.client.get(f'{BASE}/medicamentos/').json()['data']['count'], 0)
+        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.enfermera, accion='ver_incidente').exists())
+
+    def test_el_registro_publico_no_puede_crear_profesionales_ni_admins(self):
+        r = self.client.post(f'{BASE}/auth/registro/', {'nombre': 'Hacker', 'email': 'h@correo.cl',
+                                                        'password': CLAVE, 'rol': 'enfermero', 'is_staff': True})
+        self.assertEqual(r.status_code, 201)
+        usuario = User.objects.get(email='h@correo.cl')
+        self.assertEqual(usuario.perfil.rol, 'paciente')
+        self.assertFalse(usuario.is_staff)
+
+    def test_admin_ve_el_detalle_del_incidente_con_ficha_y_queda_auditado(self):
+        self.login(self.admin)
+        d = self.client.get(f'{self.URL}{self.evento_id}/').json()['data']
+        self.assertIn('ficha', d)
+        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.admin, accion='ver_incidente').exists())
+
+    def test_paciente_no_puede_ver_el_incidente_de_otro_paciente(self):
+        self.login(self.beto)
+        self.assertEqual(self.client.get(f'{self.URL}{self.evento_id}/').status_code, 404)

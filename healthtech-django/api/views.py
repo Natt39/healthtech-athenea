@@ -247,9 +247,9 @@ class PanicoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
 
     def retrieve(self, request, *args, **kwargs):
         evento = self.get_object()
-        if evento.usuario_id == request.user.pk or es_admin(request.user):
+        if evento.usuario_id == request.user.pk:
             return Response(EventoPanicoSerializer(evento).data)
-        # Profesional: vista de solo lectura con lo necesario para orientar.
+        # Profesional (o administrador): vista de solo lectura con lo necesario para orientar.
         ficha, _ = FichaCritica.objects.get_or_create(usuario=evento.usuario)
         registrar(request.user, evento.usuario, 'ver_incidente', f'evento:{evento.pk}')
         datos = EventoPanicoSerializer(evento).data

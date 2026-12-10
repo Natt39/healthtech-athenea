@@ -8,7 +8,8 @@ class PerfilUsuario(models.Model):
 
     class Rol(models.TextChoices):
         PACIENTE = 'paciente', 'Paciente'
-        MEDICO = 'medico', 'Profesional de salud'
+        MEDICO = 'medico', 'Médico'
+        ENFERMERIA = 'enfermero', 'Enfermería'
 
     usuario = models.OneToOneField(User, on_delete=models.CASCADE, related_name='perfil')
     rol = models.CharField(max_length=20, choices=Rol.choices, default=Rol.PACIENTE)

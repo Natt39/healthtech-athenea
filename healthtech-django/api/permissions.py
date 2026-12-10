@@ -7,17 +7,22 @@ def es_admin(user):
     return bool(user and user.is_authenticated and (user.is_staff or user.is_superuser))
 
 
+PROFESIONALES = (PerfilUsuario.Rol.MEDICO, PerfilUsuario.Rol.ENFERMERIA)
+
+
 def es_medico(user):
+    """True para cualquier profesional de salud (médico o enfermería): mismos permisos de solo lectura."""
     if not (user and user.is_authenticated):
         return False
     perfil = getattr(user, 'perfil', None)
-    return bool(perfil and perfil.rol == PerfilUsuario.Rol.MEDICO)
+    return bool(perfil and perfil.rol in PROFESIONALES)
 
 
 def rol_de(user):
+    """'admin', 'medico', 'enfermero' o 'paciente' (lo que el frontend usa para elegir la vista)."""
     if es_admin(user):
         return 'admin'
-    return 'medico' if es_medico(user) else 'paciente'
+    return user.perfil.rol if es_medico(user) else 'paciente'
 
 
 class IsMedico(BasePermission):

@@ -3,21 +3,27 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HealthTech by Athenea</title>
+<title>HealthTech by Athenea · Pastillero y emergencia</title>
+<meta name="theme-color" content="#3730A3">
+<meta name="description" content="Pastillero universal con ficha crítica y botón de emergencia.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- Marca reutilizable (escudo simple). Cámbiala por tu logo real: <img src="logo_athenea.png" alt="Athenea"> -->
+<!-- Marca reutilizable: escudo de Athenea con cruz de salud, latido y red de nodos -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="marca" viewBox="0 0 64 64">
-    <path d="M32 4 56 14v18c0 14-10 24-24 28C18 56 8 46 8 32V14z" fill="#0D7377"/>
-    <circle cx="24" cy="28" r="5" fill="#fff"/><circle cx="40" cy="28" r="5" fill="#fff"/>
-    <circle cx="24" cy="28" r="2" fill="#08494C"/><circle cx="40" cy="28" r="2" fill="#08494C"/>
-    <path d="M28 36l4 5 4-5z" fill="#fff"/>
-    <path d="M18 16l8 4M46 16l-8 4" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    <defs><linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3730A3"/><stop offset="1" stop-color="#A3166F"/></linearGradient></defs>
+    <path d="M32 3 57 12v19c0 15-10.500 25-25 30C17.500 56 7 46 7 31V12z" fill="url(#gm)"/>
+    <rect x="27" y="13" width="10" height="26" rx="3" fill="#fff"/><rect x="19" y="21" width="26" height="10" rx="3" fill="#fff"/>
+    <path d="M21 26h6l2.500-4 4 8 2.500-4h7" fill="none" stroke="#A3166F" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M17 41l9 7 12-2 9-6" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="1.300"/>
+    <circle cx="17" cy="41" r="2.200" fill="#fff"/><circle cx="26" cy="48" r="2.200" fill="#fff"/><circle cx="38" cy="46" r="2.200" fill="#fff"/><circle cx="47" cy="40" r="2.200" fill="#fff"/>
   </symbol>
 </svg>
 
@@ -38,6 +44,7 @@
       </form>
       <p id="mensajeLogin" class="msg" role="status" aria-live="polite"></p>
       <p style="text-align:center;margin:0">¿No tienes cuenta? <button id="irRegistro" class="enlace" type="button">Crear cuenta</button></p>
+      <div class="sello"><img src="logo_athenea.png" alt="Athenea Tech &amp; Social"></div>
     </div>
 
     <div id="bloqueRegistro" class="hidden">
@@ -63,7 +70,7 @@
 <!-- ============ Cabecera común (paciente y profesional) ============ -->
 <header id="cabecera" class="barra hidden">
   <div class="marca"><svg><use href="#marca"/></svg><div>HealthTech<small>by Athenea</small></div></div>
-  <div class="usuario"><span>Hola, <strong id="nombreUsuario">—</strong></span>
+  <div class="usuario"><span>Hola, <strong id="nombreUsuario">—</strong></span> <span id="rolUsuario" class="etiqueta"></span>
     <button id="btnSalir" class="btn btn-claro" type="button">Salir</button></div>
 </header>
 
@@ -182,7 +189,7 @@
 
 <!-- Alerta de hora de toma -->
 <div id="alertaToma" class="alerta-toma hidden" role="alert">
-  <h2 id="alertaTitulo" style="color:var(--ciruela)">Es hora de tu medicamento</h2>
+  <h2 id="alertaTitulo" style="color:var(--emergencia)">Es hora de tu medicamento</h2>
   <p id="alertaDetalle"></p>
   <button id="alertaOk" class="btn" type="button">Entendido</button>
 </div>

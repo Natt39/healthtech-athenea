@@ -92,11 +92,14 @@ function mostrarVista(cual) {
   $('vistaProfesional').classList.toggle('hidden', !esProf);
   $('barraPanico').classList.toggle('hidden', !esPaciente);      // el pánico solo existe para el paciente
   document.body.classList.toggle('con-panico', esPaciente);
-  if (cual !== 'auth') $('nombreUsuario').textContent = localStorage.getItem('ath_nombre') || '';
+  if (cual !== 'auth') {
+    $('nombreUsuario').textContent = localStorage.getItem('ath_nombre') || '';
+    $('rolUsuario').textContent = { paciente: 'Paciente', medico: 'Médico', enfermero: 'Enfermería', admin: 'Administrador' }[rol] || '';
+  }
 }
 
 function entrar() {
-  if (rol === 'medico') { mostrarVista('profesional'); cargarIncidentes(); return; }
+  if (rol !== 'paciente') { mostrarVista('profesional'); cargarIncidentes(); return; }   // médico, enfermería o admin: vista de solo lectura
   mostrarVista('paciente');
   $('fechaHoy').textContent = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
   cargarMedicamentos(); cargarFicha(); cargarIncidenteAbierto();
@@ -116,7 +119,7 @@ $('formLogin').addEventListener('submit', async e => {
       body: JSON.stringify({ email: $('loginEmail').value.trim(), password: $('loginPassword').value }) });
     const d = await leerJSON(res);
     if (!res.ok) { msg.textContent = textoError(d, 'Correo o contraseña incorrectos.'); return; }
-    token = d.access; refreshToken = d.refresh; rol = d.usuario?.rol === 'admin' ? 'medico' : d.usuario?.rol;
+    token = d.access; refreshToken = d.refresh; rol = d.usuario?.rol || 'paciente';   // paciente | medico | enfermero | admin
     localStorage.setItem('ath_token', token); localStorage.setItem('ath_refresh', refreshToken);
     localStorage.setItem('ath_rol', rol); localStorage.setItem('ath_nombre', d.usuario?.nombre || '');
     msg.textContent = ''; $('formLogin').reset(); entrar();
