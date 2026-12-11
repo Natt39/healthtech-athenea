@@ -1,3 +1,4 @@
+import datetime
 import re
 from datetime import timedelta
 
@@ -11,6 +12,7 @@ from rest_framework import serializers
 
 from .exceptions import CredencialesIncorrectas
 from .models import EventoPanico, FichaCritica, Medicamento, Patologia, RegistroToma
+from .horarios import HORA_RE, MAX_TOMAS_POR_DIA, horas_confirmadas
 from .panico import DIAS, NUMERO_EMERGENCIA
 from .permissions import es_admin, rol_de
 
@@ -120,13 +122,50 @@ class MedicamentoSerializer(serializers.ModelSerializer):
     unidadPastilla = serializers.CharField(max_length=100)
     # La patologia llega como TEXTO ("Hipertensión") y se guarda en el catálogo Patologia.
     patologia = serializers.CharField(required=False, allow_blank=True, allow_null=True, max_length=80)
+    horas = serializers.ListField(child=serializers.CharField(), required=False, allow_empty=False)
+    horasConfirmadasHoy = serializers.SerializerMethodField()
 
     class Meta:
         model = Medicamento
-        fields = ('id', 'usuario', 'patologia', 'nombre', 'unidadPastilla', 'horaProgramada', 'horarioSemanal',
-                  'periodicidad', 'proximoControl', 'activo', 'confirmadaHoy', 'fechaUltimaConfirmacion')
+        fields = ('id', 'usuario', 'patologia', 'nombre', 'unidadPastilla', 'horaProgramada', 'horas', 'horarioSemanal',
+                  'periodicidad', 'fechaFin', 'proximoControl', 'activo', 'confirmadaHoy', 'horasConfirmadasHoy',
+                  'fechaUltimaConfirmacion')
         # El dueño y la confirmación diaria NO se aceptan desde el cliente (mass assignment).
         read_only_fields = ('id', 'usuario', 'confirmadaHoy', 'fechaUltimaConfirmacion')
+        extra_kwargs = {'horaProgramada': {'required': False}}
+
+    def get_horasConfirmadasHoy(self, obj):
+        return sorted(horas_confirmadas(obj))
+
+    def validate_horas(self, value):
+        if len(value) > MAX_TOMAS_POR_DIA:
+            raise serializers.ValidationError(f'Máximo {MAX_TOMAS_POR_DIA} tomas por día.')
+        limpias = []
+        for h in value:
+            h = str(h).strip()
+            if not HORA_RE.match(h):
+                raise serializers.ValidationError(f'Hora inválida: "{h}". Usa el formato HH:MM (ej.: 14:30).')
+            limpias.append(h)
+        if len(set(limpias)) != len(limpias):
+            raise serializers.ValidationError('Las horas de toma no pueden repetirse.')
+        return sorted(limpias)
+
+    def validate_fechaFin(self, value):
+        sin_cambios = self.instance is not None and self.instance.fechaFin == value
+        if value and value < timezone.localdate() and not sin_cambios:
+            raise serializers.ValidationError('La fecha de término no puede estar en el pasado.')
+        return value
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        horas, hora = attrs.get('horas'), attrs.get('horaProgramada')
+        if horas:
+            attrs['horaProgramada'] = datetime.time(*map(int, horas[0].split(':')))   # la primera hora
+        elif hora is not None:
+            attrs['horas'] = [hora.strftime('%H:%M')]
+        elif self.instance is None:
+            raise serializers.ValidationError({'horas': ['Indica al menos una hora de toma.']})
+        return attrs
 
     def validate_nombre(self, value):
         return limpiar_texto(value)
@@ -172,7 +211,9 @@ class MedicamentoSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         datos = super().to_representation(instance)
         # "Confirmada hoy" solo es verdad si la última confirmación fue hoy.
-        datos['confirmadaHoy'] = instance.fechaUltimaConfirmacion == timezone.localdate()
+        horas = instance.horas_del_dia()
+        datos['horas'] = horas
+        datos['confirmadaHoy'] = set(horas) <= horas_confirmadas(instance)
         datos['patologia'] = instance.patologia.nombre if instance.patologia else ''
         return datos
 
@@ -183,7 +224,7 @@ class RegistroTomaSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = RegistroToma
-        fields = ('id', 'medicamento', 'medicamentoNombre', 'fechaHora', 'estado', 'dosis', 'notas')
+        fields = ('id', 'medicamento', 'medicamentoNombre', 'fechaHora', 'horaProgramada', 'estado', 'dosis', 'notas')
         read_only_fields = ('id',)
 
     def validate_medicamento(self, value):

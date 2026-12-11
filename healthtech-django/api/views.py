@@ -1,7 +1,9 @@
+import datetime
 import logging
 
 from django.contrib.auth.models import update_last_login
 from django.db import IntegrityError
+from django.db.models import Prefetch
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -20,6 +22,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from .exceptions import ConflictoToma
 from .models import EventoPanico, FichaCritica, Medicamento, RegistroToma
+from .horarios import horas_confirmadas, vigente
 from .panico import DIAS, activar_panico, registrar
 from .permissions import IsOwnerOrMedicoReadOnly, es_admin, es_medico
 from .serializers import (EventoPanicoResumenSerializer, EventoPanicoSerializer, FichaCriticaSerializer,
@@ -149,24 +152,47 @@ class MedicamentoViewSet(MisRecursosMixin, viewsets.ModelViewSet):
     search_fields = ('nombre', 'patologia__nombre')
     ordering_fields = ('nombre', 'horaProgramada', 'proximoControl')
 
+    def get_queryset(self):
+        # Optimización: una sola consulta extra trae las tomas de hoy de todos los medicamentos de la página.
+        hoy = timezone.localdate()
+        tomas_hoy = RegistroToma.objects.filter(estado='tomada', fechaHora__date=hoy)
+        return super().get_queryset().prefetch_related(Prefetch('tomas', queryset=tomas_hoy, to_attr='tomas_hoy'))
+
     def perform_create(self, serializer):
         serializer.save(usuario=self.request.user)
 
     @action(detail=True, methods=['post'], url_path='confirmar')
     def confirmar(self, request, pk=None):
-        """Marca la toma de hoy y deja constancia en RegistroToma."""
+        """
+        Confirma UNA toma del día. Con varias tomas diarias el cliente envía {"hora": "14:00"};
+        si no la envía se confirma la primera pendiente. Confirmar dos veces la misma toma da 409.
+        """
         medicamento = self.get_object()
         hoy = timezone.localdate()
-        if medicamento.fechaUltimaConfirmacion == hoy:
-            # Anti sobredosificación accidental: una toma por día y por medicamento.
-            raise ConflictoToma()
-        medicamento.confirmadaHoy = True
-        medicamento.fechaUltimaConfirmacion = hoy
-        medicamento.save(update_fields=['confirmadaHoy', 'fechaUltimaConfirmacion'])
+        if not vigente(medicamento, hoy):
+            raise ValidationError({'estado': ['Este tratamiento ya terminó o está inactivo.']})
+        horas = medicamento.horas_del_dia()
+        hechas = horas_confirmadas(medicamento, hoy)
+        pedida = request.data.get('hora') if hasattr(request.data, 'get') else None
+        if pedida:
+            if pedida not in horas:
+                raise ValidationError({'hora': [f'Esa hora no pertenece al tratamiento. Horas válidas: {", ".join(horas)}.']})
+            if pedida in hechas:
+                raise ConflictoToma()                      # anti sobredosificación accidental
+            hora = pedida
+        else:
+            pendientes = [h for h in horas if h not in hechas]
+            if not pendientes:
+                raise ConflictoToma()
+            hora = pendientes[0]
         dia = DIAS[hoy.weekday()]
         dosis = (medicamento.horarioSemanal or {}).get(dia, '')
-        RegistroToma.objects.create(medicamento=medicamento, dosis=dosis or '',
-                                    estado=RegistroToma.Estado.TOMADA)
+        RegistroToma.objects.create(medicamento=medicamento, dosis=dosis or '', estado=RegistroToma.Estado.TOMADA,
+                                    horaProgramada=datetime.time(*map(int, hora.split(':'))))
+        medicamento.fechaUltimaConfirmacion = hoy
+        medicamento.confirmadaHoy = set(horas) <= (hechas | {hora})
+        medicamento.save(update_fields=['confirmadaHoy', 'fechaUltimaConfirmacion'])
+        medicamento = self.get_queryset().get(pk=medicamento.pk)      # recarga con las tomas de hoy
         return Response(self.get_serializer(medicamento).data, status=status.HTTP_200_OK)
 
 

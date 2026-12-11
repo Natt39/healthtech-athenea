@@ -666,3 +666,73 @@ class RolesTests(BaseTest):
     def test_paciente_no_puede_ver_el_incidente_de_otro_paciente(self):
         self.login(self.beto)
         self.assertEqual(self.client.get(f'{self.URL}{self.evento_id}/').status_code, 404)
+
+
+# ====================================================== NUEVO (Athenea): varias tomas por día y duración
+class VariasTomasTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        self.login(self.ana)
+
+    def crear(self, **extra):
+        cuerpo = medicamento_payload(nombre='Amoxicilina', patologia='Rinosinusitis', **extra)
+        return self.client.post(f'{BASE}/medicamentos/', cuerpo)
+
+    def test_crea_tratamiento_con_tres_tomas_ordenadas(self):
+        r = self.crear(horas=['20:00', '08:00', '14:00'])
+        self.assertEqual(r.status_code, 201)
+        d = r.json()['data']
+        self.assertEqual(d['horas'], ['08:00', '14:00', '20:00'])
+        self.assertEqual(d['horaProgramada'][:5], '08:00')      # la primera
+        self.assertEqual(d['horasConfirmadasHoy'], [])
+
+    def test_sin_lista_de_horas_se_usa_horaProgramada(self):
+        self.assertEqual(self.crear().json()['data']['horas'], ['17:00'])
+
+    def test_sin_hora_alguna_da_400(self):
+        cuerpo = medicamento_payload()
+        cuerpo.pop('horaProgramada', None)
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/', cuerpo).status_code, 400)
+
+    def test_horas_invalidas_dan_400(self):
+        for horas in (['25:00'], ['8:00'], ['08:00', '08:00'], ['a'] , ['08:00'] * 7, ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00'], []):
+            self.assertEqual(self.crear(horas=horas).status_code, 400, horas)
+
+    def test_cada_toma_se_confirma_por_separado_y_la_repetida_da_409(self):
+        mid = self.crear(horas=['08:00', '14:00', '20:00']).json()['data']['id']
+        r = self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/', {'hora': '14:00'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()['data']['horasConfirmadasHoy'], ['14:00'])
+        self.assertFalse(r.json()['data']['confirmadaHoy'])                 # faltan 2 tomas
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/', {'hora': '14:00'}).status_code, 409)
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/', {'hora': '08:00'}).status_code, 200)
+        r = self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/', {'hora': '20:00'})
+        self.assertTrue(r.json()['data']['confirmadaHoy'])                  # ya están las 3
+        self.assertEqual(RegistroToma.objects.filter(medicamento_id=mid).count(), 3)
+
+    def test_sin_indicar_hora_confirma_la_primera_pendiente_y_luego_da_409(self):
+        mid = self.crear(horas=['08:00', '20:00']).json()['data']['id']
+        a = self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/').json()['data']['horasConfirmadasHoy']
+        b = self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/').json()['data']['horasConfirmadasHoy']
+        self.assertEqual((a, b), (['08:00'], ['08:00', '20:00']))
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/').status_code, 409)
+
+    def test_hora_que_no_pertenece_al_tratamiento_da_400(self):
+        mid = self.crear(horas=['08:00', '20:00']).json()['data']['id']
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/', {'hora': '12:00'}).status_code, 400)
+
+    def test_fecha_de_termino_en_el_pasado_da_400(self):
+        ayer = (timezone.localdate() - timedelta(days=1)).isoformat()
+        self.assertEqual(self.crear(fechaFin=ayer).status_code, 400)
+
+    def test_tratamiento_terminado_no_se_puede_confirmar_ni_aparece_en_la_foto_fija(self):
+        mid = self.crear(horas=['08:00', '20:00'], fechaFin=timezone.localdate().isoformat()).json()['data']['id']
+        Medicamento.objects.filter(pk=mid).update(fechaFin=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/{mid}/confirmar/').status_code, 400)
+        evento = self.client.post(f'{BASE}/panico/', {}).json()['data']
+        self.assertEqual(evento['snapshotMedicacion']['medicamentos'], [])
+
+    def test_la_foto_fija_incluye_todas_las_horas(self):
+        self.crear(horas=['08:00', '14:00', '20:00'])
+        med = self.client.post(f'{BASE}/panico/', {}).json()['data']['snapshotMedicacion']['medicamentos'][0]
+        self.assertEqual(med['horas'], ['08:00', '14:00', '20:00'])

@@ -128,3 +128,10 @@ dialog::backdrop { background: rgba(20, 18, 60, .6); }
 /* Sello del equipo en la pantalla de acceso */
 .sello { text-align: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--borde); }
 .sello img { height: 78px; width: auto; }
+
+/* Varias tomas por día */
+.horas { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.horas input { width: 100%; min-height: 48px; padding: 8px 10px; border: 2px solid var(--borde); border-radius: 12px; background: var(--blanco); color: var(--texto); }
+details.ajuste { margin: 0 0 12px; border: 1px solid var(--borde); border-radius: 12px; padding: 8px 12px; background: var(--fondo); }
+details.ajuste summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--primario-oscuro); }
+.toma .orden { font-size: .8rem; color: var(--texto-suave); }

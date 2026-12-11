@@ -40,7 +40,10 @@ class Medicamento(models.Model):
     horaProgramada = models.TimeField()
     # Ej.: {"lunes": "1", "martes": "1/2", ..., "domingo": ""}  (JSON: el esquema semanal varía)
     horarioSemanal = models.JSONField()
+    # Todas las horas de toma del día (1 a 6), ej.: ["08:00", "14:00", "20:00"]. horaProgramada = la primera.
+    horas = models.JSONField(default=list, blank=True)
     periodicidad = models.CharField(max_length=50, default='semanal')
+    fechaFin = models.DateField(null=True, blank=True)   # tratamientos de corta duración (ej.: 7 días)
     proximoControl = models.DateField(null=True, blank=True)
     activo = models.BooleanField(default=True)
     confirmadaHoy = models.BooleanField(default=False)
@@ -58,6 +61,9 @@ class Medicamento(models.Model):
     def propietario(self):
         return self.usuario
 
+    def horas_del_dia(self):
+        return list(self.horas) if self.horas else [self.horaProgramada.strftime('%H:%M')]
+
 
 class RegistroToma(models.Model):
     """Cada vez que el paciente toma (u omite) un medicamento."""
@@ -68,6 +74,7 @@ class RegistroToma(models.Model):
 
     medicamento = models.ForeignKey(Medicamento, on_delete=models.CASCADE, related_name='tomas')
     fechaHora = models.DateTimeField(default=timezone.now)
+    horaProgramada = models.TimeField(null=True, blank=True)   # a qué toma del día corresponde (ej.: 14:00)
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.TOMADA)
     dosis = models.CharField(max_length=20, blank=True, default='')
     notas = models.CharField(max_length=255, blank=True, default='')

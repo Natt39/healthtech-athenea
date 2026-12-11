@@ -4,6 +4,7 @@ import secrets
 from django.utils import timezone
 from datetime import timedelta
 
+from .horarios import vigente
 from .models import AuditoriaAcceso, EventoPanico, RegistroToma
 
 NUMERO_EMERGENCIA = '131'   # SAMU (Chile)
@@ -21,8 +22,11 @@ def foto_fija_medicacion(usuario):
     dia = DIAS[timezone.localdate().weekday()]
     medicamentos = []
     for m in usuario.medicamentos.filter(activo=True).select_related('patologia'):
+        if not vigente(m):                      # tratamientos ya terminados no se informan como activos
+            continue
         medicamentos.append({
             'nombre': m.nombre, 'unidad': m.unidadPastilla, 'hora': m.horaProgramada.strftime('%H:%M'),
+            'horas': m.horas_del_dia(),
             'patologia': m.patologia.nombre if m.patologia else '',
             'dosisHoy': (m.horarioSemanal or {}).get(dia, ''),
         })

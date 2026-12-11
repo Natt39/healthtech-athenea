@@ -90,20 +90,28 @@
       <h2 id="tituloTrat">Mis tratamientos</h2>
       <form id="formMedicamento" novalidate>
         <div class="dos-col">
-          <div class="campo"><label for="medNombre">Medicamento</label><input id="medNombre" type="text" placeholder="Ej: Enalapril" required></div>
-          <div class="campo"><label for="medPatologia">Patología (opcional)</label><input id="medPatologia" type="text" placeholder="Ej: Hipertensión"></div>
-          <div class="campo"><label for="medUnidad">Unidad</label><input id="medUnidad" type="text" placeholder="Ej: 10 mg" required></div>
-          <div class="campo"><label for="medHora">Hora de toma</label><input id="medHora" type="time" value="08:00" required></div>
+          <div class="campo"><label for="medNombre">Medicamento</label><input id="medNombre" type="text" placeholder="Ej: Amoxicilina" required></div>
+          <div class="campo"><label for="medPatologia">Patología (opcional)</label><input id="medPatologia" type="text" placeholder="Ej: Rinosinusitis"></div>
+          <div class="campo"><label for="medUnidad">Unidad</label><input id="medUnidad" type="text" placeholder="Ej: 500 mg" required></div>
+          <div class="campo"><label for="medVeces">Veces al día</label>
+            <select id="medVeces"><option value="1">1 vez al día</option><option value="2">2 veces al día</option>
+              <option value="3">3 veces al día</option><option value="4">4 veces al día</option></select></div>
         </div>
-        <fieldset style="border:0;padding:0;margin:0 0 12px">
-          <legend class="suave">Dosis por día (1, 1/2, 1/4 o 1+1/2; vacío = no se toma)</legend>
+        <div class="campo"><label>Hora de cada toma (puedes cambiarlas)</label><div id="horasToma" class="horas"></div></div>
+        <div class="dos-col">
+          <div class="campo"><label for="medDosis">Dosis por toma</label><input id="medDosis" type="text" value="1" placeholder="1, 1/2 o 1+1/2" required></div>
+          <div class="campo"><label for="medDias">Duración en días (opcional)</label><input id="medDias" type="number" min="1" max="365" placeholder="Ej: 7 (vacío = continuo)"></div>
+        </div>
+        <details class="ajuste">
+          <summary>Ajustar la dosis por día de la semana (opcional)</summary>
+          <p class="suave">Si completas algún día, solo se tomará en los días con dosis.</p>
           <div class="dias campo">
             <input id="dia-lunes" placeholder="Lu" aria-label="Lunes"><input id="dia-martes" placeholder="Ma" aria-label="Martes">
             <input id="dia-miercoles" placeholder="Mi" aria-label="Miércoles"><input id="dia-jueves" placeholder="Ju" aria-label="Jueves">
             <input id="dia-viernes" placeholder="Vi" aria-label="Viernes"><input id="dia-sabado" placeholder="Sa" aria-label="Sábado">
             <input id="dia-domingo" placeholder="Do" aria-label="Domingo">
           </div>
-        </fieldset>
+        </details>
         <button class="btn btn-ancho" type="submit">Guardar tratamiento</button>
         <p id="mensajeMed" class="msg" role="status" aria-live="polite"></p>
       </form>

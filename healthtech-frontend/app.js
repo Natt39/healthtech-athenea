@@ -170,26 +170,40 @@ async function cargarMedicamentos() {
   pintarTomasDeHoy(); pintarLista();
 }
 
+const hoyISO = () => new Date().toLocaleDateString('en-CA');            // AAAA-MM-DD en hora local
+const horasDe = m => (m.horas && m.horas.length) ? m.horas : [String(m.horaProgramada).slice(0, 5)];
+const vigente = m => m.activo && (!m.fechaFin || m.fechaFin >= hoyISO());     // dentro de su duración
+
+/** Una fila por cada toma de hoy (si un medicamento se toma 3 veces, salen 3 filas). */
+function tomasDelDia() {
+  const dia = DIAS[new Date().getDay()], filas = [];
+  medicamentos.filter(m => vigente(m) && (m.horarioSemanal || {})[dia]).forEach(m => {
+    const horas = horasDe(m);
+    horas.forEach((hora, i) => filas.push({ m, hora, n: i + 1, total: horas.length, dosis: m.horarioSemanal[dia],
+      hecha: (m.horasConfirmadasHoy || []).includes(hora) }));
+  });
+  return filas.sort((a, b) => a.hora.localeCompare(b.hora));                  // orden cronológico
+}
+
 function pintarTomasDeHoy() {
-  const dia = DIAS[new Date().getDay()];
-  const hoy = medicamentos.filter(m => m.activo && (m.horarioSemanal || {})[dia])
-    .sort((a, b) => String(a.horaProgramada).localeCompare(String(b.horaProgramada)));      // orden cronológico
-  if (!hoy.length) { $('tomasHoy').innerHTML = '<p>Hoy no tienes tomas programadas. 🎉</p>'; return; }
-  $('tomasHoy').innerHTML = hoy.map(m => `
-    <article class="toma ${m.confirmadaHoy ? 'hecha' : ''}" data-id="${m.id}">
-      <div class="hora-texto">${seguro(String(m.horaProgramada).slice(0, 5))}</div>
-      <div class="info"><strong>${seguro(m.nombre)}</strong> ${m.patologia ? `<span class="etiqueta">${seguro(m.patologia)}</span>` : ''}
-        <div class="cantidad">${seguro(cantidadEnPalabras(m.horarioSemanal[dia]))}</div>
-        <span class="suave">${seguro(m.unidadPastilla)}</span></div>
-      <div>${m.confirmadaHoy ? '<span class="etiqueta">✓ Tomada</span>'
-        : `<button class="btn" data-confirmar="${m.id}" type="button">Confirmar toma</button>`}</div>
+  const filas = tomasDelDia();
+  if (!filas.length) { $('tomasHoy').innerHTML = '<p>Hoy no tienes tomas programadas. 🎉</p>'; return; }
+  $('tomasHoy').innerHTML = filas.map(f => `
+    <article class="toma ${f.hecha ? 'hecha' : ''}">
+      <div class="hora-texto">${seguro(f.hora)}</div>
+      <div class="info"><strong>${seguro(f.m.nombre)}</strong> ${f.m.patologia ? `<span class="etiqueta">${seguro(f.m.patologia)}</span>` : ''}
+        <div class="cantidad">${seguro(cantidadEnPalabras(f.dosis))}</div>
+        <span class="suave">${seguro(f.m.unidadPastilla)}</span>
+        <div class="orden">${f.total > 1 ? `Toma ${f.n} de ${f.total}` : ''}${f.m.fechaFin ? `${f.total > 1 ? ' · ' : ''}hasta el ${seguro(f.m.fechaFin.split('-').reverse().join('/'))}` : ''}</div></div>
+      <div>${f.hecha ? '<span class="etiqueta">✓ Tomada</span>'
+        : `<button class="btn" data-confirmar="${f.m.id}" data-hora="${seguro(f.hora)}" type="button">Confirmar toma</button>`}</div>
     </article>`).join('');
 }
 
 $('tomasHoy').addEventListener('click', async e => {
   const id = e.target.dataset?.confirmar; if (!id) return;
   e.target.disabled = true;
-  const res = await apiFetch(`/medicamentos/${id}/confirmar/`, { method: 'POST' });
+  const res = await apiFetch(`/medicamentos/${id}/confirmar/`, { method: 'POST', body: JSON.stringify({ hora: e.target.dataset.hora }) });
   if (res.status === 409) alert('Ya confirmaste esta toma hoy.');             // la API impide la doble dosis
   else if (!res.ok) { alert(textoError(await leerJSON(res), 'No se pudo registrar la toma.')); }
   await cargarMedicamentos();
@@ -198,11 +212,12 @@ $('tomasHoy').addEventListener('click', async e => {
 /** Cada 30 s: ¿llegó la hora de alguna toma pendiente? Alerta visual + sonora + notificación del navegador. */
 function revisarHora() {
   if (!$('alertaToma').classList.contains('hidden')) return;
-  const ahora = new Date(), hora = ahora.toTimeString().slice(0, 5), dia = DIAS[ahora.getDay()];
-  const m = medicamentos.find(x => x.activo && !x.confirmadaHoy && String(x.horaProgramada).slice(0, 5) === hora && (x.horarioSemanal || {})[dia]);
-  if (!m) return;
+  const ahora = new Date(), hora = ahora.toTimeString().slice(0, 5);
+  const f = tomasDelDia().find(x => !x.hecha && x.hora === hora);
+  if (!f) return;
+  const m = f.m;
   $('alertaTitulo').textContent = `Es hora de: ${m.nombre}`;
-  $('alertaDetalle').textContent = `Toma ${cantidadEnPalabras(m.horarioSemanal[dia])} (${m.unidadPastilla}).`;
+  $('alertaDetalle').textContent = `Toma ${cantidadEnPalabras(f.dosis)} (${m.unidadPastilla}).`;
   $('alertaToma').classList.remove('hidden');
   pitido();
   if ('Notification' in window && Notification.permission === 'granted') new Notification('HealthTech by Athenea', { body: `Es hora de tomar ${m.nombre}` });
@@ -215,8 +230,8 @@ function pitido() {                                    // sonido corto con Web A
 // ------------------------------------------------------------------ 5. Tratamientos y ficha crítica
 function pintarLista() {
   $('listaMedicamentos').innerHTML = medicamentos.length ? medicamentos.map(m => `
-    <li><div class="fila"><span><strong>${seguro(m.nombre)}</strong> · ${seguro(m.unidadPastilla)} · ${seguro(String(m.horaProgramada).slice(0, 5))}
-      ${m.patologia ? `<span class="etiqueta">${seguro(m.patologia)}</span>` : ''}</span>
+    <li><div class="fila"><span><strong>${seguro(m.nombre)}</strong> · ${seguro(m.unidadPastilla)} · ${horasDe(m).map(seguro).join(', ')}
+      ${m.patologia ? `<span class="etiqueta">${seguro(m.patologia)}</span>` : ''}${m.fechaFin ? ` <span class="suave">hasta ${seguro(m.fechaFin.split('-').reverse().join('/'))}</span>` : ''}</span>
       <button class="btn btn-claro" data-borrar="${m.id}" type="button" aria-label="Eliminar ${seguro(m.nombre)}">Eliminar</button></div></li>`).join('')
     : '<li class="suave">Aún no tienes tratamientos.</li>';
 }
@@ -225,17 +240,35 @@ $('listaMedicamentos').addEventListener('click', async e => {
   await apiFetch(`/medicamentos/${id}/`, { method: 'DELETE' }); cargarMedicamentos();
 });
 
+// Horas sugeridas según las veces al día (se pueden editar).
+const HORAS_SUGERIDAS = { 1: ['08:00'], 2: ['08:00', '20:00'], 3: ['08:00', '14:00', '20:00'], 4: ['08:00', '12:00', '16:00', '20:00'] };
+function pintarHorasToma() {
+  const n = Number($('medVeces').value);
+  $('horasToma').innerHTML = HORAS_SUGERIDAS[n].map((h, i) =>
+    `<input type="time" id="hora-${i}" value="${h}" aria-label="Hora de la toma ${i + 1}" required>`).join('');
+}
+$('medVeces').addEventListener('change', pintarHorasToma);
+pintarHorasToma();
+
 $('formMedicamento').addEventListener('submit', async e => {
   e.preventDefault();
   const msg = $('mensajeMed'); msg.className = 'msg';
-  const dosis = d => ($(`dia-${d}`).value || '').trim();
-  const cuerpo = { nombre: $('medNombre').value.trim(), unidadPastilla: $('medUnidad').value.trim(), horaProgramada: $('medHora').value,
-    patologia: $('medPatologia').value.trim(), periodicidad: 'semanal',
-    horarioSemanal: Object.fromEntries(['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(d => [d, dosis(d)])) };
+  const dias = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+  const porDia = Object.fromEntries(dias.map(d => [d, ($(`dia-${d}`).value || '').trim()]));
+  // Si completó algún día en «Ajustar por día», se usa eso; si no, la misma dosis todos los días.
+  const horarioSemanal = Object.values(porDia).some(Boolean) ? porDia : Object.fromEntries(dias.map(d => [d, $('medDosis').value.trim()]));
+  const horas = [...$('horasToma').querySelectorAll('input')].map(i => i.value).filter(Boolean);
+  const cuerpo = { nombre: $('medNombre').value.trim(), unidadPastilla: $('medUnidad').value.trim(), horas,
+    patologia: $('medPatologia').value.trim(), periodicidad: 'semanal', horarioSemanal };
+  const nDias = Number($('medDias').value);
+  if (nDias > 0) {                                                       // duración: hoy + (n - 1) días
+    const fin = new Date(); fin.setDate(fin.getDate() + nDias - 1);
+    cuerpo.fechaFin = fin.toLocaleDateString('en-CA');
+  }
   const res = await apiFetch('/medicamentos/', { method: 'POST', body: JSON.stringify(cuerpo) });
   const d = await leerJSON(res);
   if (!res.ok) { msg.textContent = textoError(d, 'No se pudo guardar.'); return; }
-  $('formMedicamento').reset(); $('medHora').value = '08:00';
+  $('formMedicamento').reset(); pintarHorasToma();
   msg.className = 'msg ok'; msg.textContent = 'Tratamiento guardado.';
   cargarMedicamentos();
 });
@@ -301,7 +334,7 @@ function htmlFicha(f) {
 }
 function htmlMedicacion(s) {
   const meds = s?.medicamentos || [], tomas = s?.tomasUltimas24h || [];
-  const filaMed = m => `<li>${seguro(m.hora)} · <strong>${seguro(m.nombre)}</strong> ${seguro(m.unidad)}${m.patologia ? ` (${seguro(m.patologia)})` : ''}${m.dosisHoy ? ` — hoy: ${seguro(cantidadEnPalabras(m.dosisHoy))}` : ''}</li>`;
+  const filaMed = m => `<li>${seguro((m.horas && m.horas.length ? m.horas : [m.hora]).join(', '))} · <strong>${seguro(m.nombre)}</strong> ${seguro(m.unidad)}${m.patologia ? ` (${seguro(m.patologia)})` : ''}${m.dosisHoy ? ` — hoy: ${seguro(cantidadEnPalabras(m.dosisHoy))}` : ''}</li>`;
   const filaToma = t => `<li>${seguro(new Date(t.fechaHora).toLocaleString('es-CL'))} · ${seguro(t.medicamento)} (${seguro(t.estado)})</li>`;
   return `<ul class="lista">${meds.length ? meds.map(filaMed).join('') : '<li class="suave">Sin medicamentos activos.</li>'}</ul>
     <p class="suave" style="margin-bottom:4px">Tomas de las últimas 24 h:</p>
