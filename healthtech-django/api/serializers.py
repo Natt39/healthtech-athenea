@@ -12,7 +12,7 @@ from rest_framework import serializers
 
 from .exceptions import CredencialesIncorrectas
 from .models import EventoPanico, FichaCritica, Medicamento, Patologia, RegistroToma
-from .horarios import HORA_RE, MAX_TOMAS_POR_DIA, horas_confirmadas
+from .horarios import HORA_RE, MAX_TOMAS_POR_DIA, horas_confirmadas, vigente
 from .panico import DIAS, NUMERO_EMERGENCIA
 from .permissions import es_admin, rol_de
 
@@ -156,8 +156,20 @@ class MedicamentoSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('La fecha de término no puede estar en el pasado.')
         return value
 
+    def _proteger_tratamiento_en_curso(self, attrs):
+        """Un paciente no puede cerrar un tratamiento en curso desactivándolo ni acortando su duración."""
+        inst, request = self.instance, self.context.get('request')
+        if inst is None or request is None or es_admin(request.user) or not vigente(inst):
+            return
+        if attrs.get('activo') is False:
+            raise serializers.ValidationError({'activo': ['No puedes desactivar un tratamiento en curso. Podrás eliminarlo cuando termine.']})
+        nueva = attrs.get('fechaFin', inst.fechaFin)
+        if inst.fechaFin and nueva and nueva < inst.fechaFin:
+            raise serializers.ValidationError({'fechaFin': ['No puedes acortar un tratamiento en curso.']})
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        self._proteger_tratamiento_en_curso(attrs)
         horas, hora = attrs.get('horas'), attrs.get('horaProgramada')
         if horas:
             attrs['horaProgramada'] = datetime.time(*map(int, horas[0].split(':')))   # la primera hora

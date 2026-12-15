@@ -256,10 +256,13 @@ class MedicamentoTests(BaseTest):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()['data']['unidadPastilla'], '1 mg')
 
+        # En curso: no se puede eliminar. Al terminar, se archiva (queda en el historial).
+        self.assertEqual(self.client.delete(f'{BASE}/medicamentos/{pk}/').status_code, 400)
+        Medicamento.objects.filter(pk=pk).update(fechaFin=timezone.localdate() - timedelta(days=1))
         r = self.client.delete(f'{BASE}/medicamentos/{pk}/')
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()['ok'])
-        self.assertEqual(self.client.get(f'{BASE}/medicamentos/{pk}/').status_code, 404)
+        self.assertFalse(Medicamento.objects.get(pk=pk).activo)
 
     def test_el_dueno_y_la_confirmacion_no_se_pueden_falsear(self):
         r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(
@@ -365,9 +368,18 @@ class RegistroTomaTests(BaseTest):
                                                              'notas': '<img onerror=x>'}).status_code, 400)
         self.assertEqual(self.client.post(f'{BASE}/tomas/', {'medicamento': 9999}).status_code, 400)
 
-    def test_borrar_medicamento_borra_sus_tomas(self):
+    def test_eliminar_tratamiento_terminado_conserva_sus_tomas(self):
         RegistroToma.objects.create(medicamento=self.med)
-        self.client.delete(f'{BASE}/medicamentos/{self.med.id}/')
+        Medicamento.objects.filter(pk=self.med.pk).update(fechaFin=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(self.client.delete(f'{BASE}/medicamentos/{self.med.id}/').status_code, 200)
+        self.assertEqual(RegistroToma.objects.count(), 1)             # queda en el historial
+        self.assertEqual(self.client.get(f'{BASE}/tomas/').json()['data']['count'], 1)
+        self.assertEqual(self.client.get(f'{BASE}/medicamentos/{self.med.id}/').json()['data']['activo'], False)
+
+    def test_administrador_elimina_definitivamente_con_sus_tomas(self):
+        RegistroToma.objects.create(medicamento=self.med)
+        self.login(self.admin)
+        self.assertEqual(self.client.delete(f'{BASE}/medicamentos/{self.med.id}/').status_code, 200)
         self.assertEqual(RegistroToma.objects.count(), 0)
 
 
@@ -736,3 +748,55 @@ class VariasTomasTests(BaseTest):
         self.crear(horas=['08:00', '14:00', '20:00'])
         med = self.client.post(f'{BASE}/panico/', {}).json()['data']['snapshotMedicacion']['medicamentos'][0]
         self.assertEqual(med['horas'], ['08:00', '14:00', '20:00'])
+
+
+# ====================================================== Tratamiento en curso: no se elimina; al terminar queda en el historial
+class HistorialTratamientosTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        self.login(self.ana)
+        self.med = self.crear_med(self.ana)
+        Medicamento.objects.filter(pk=self.med.pk).update(fechaFin=timezone.localdate() + timedelta(days=3))
+        self.url = f'{BASE}/medicamentos/{self.med.id}/'
+
+    def test_no_se_puede_eliminar_en_curso(self):
+        r = self.client.delete(self.url)
+        self.assertEqual(r.status_code, 400)
+        self.assertTrue(Medicamento.objects.get(pk=self.med.pk).activo)
+
+    def test_no_se_puede_eliminar_el_ultimo_dia(self):
+        Medicamento.objects.filter(pk=self.med.pk).update(fechaFin=timezone.localdate())
+        self.assertEqual(self.client.delete(self.url).status_code, 400)
+
+    def test_continuo_sin_fecha_de_termino_no_se_elimina(self):
+        Medicamento.objects.filter(pk=self.med.pk).update(fechaFin=None)
+        self.assertEqual(self.client.delete(self.url).status_code, 400)
+
+    def test_no_se_puede_desactivar_en_curso(self):
+        self.assertEqual(self.client.patch(self.url, {'activo': False}).status_code, 400)
+        self.assertTrue(Medicamento.objects.get(pk=self.med.pk).activo)
+
+    def test_no_se_puede_acortar_la_duracion_pero_si_extenderla(self):
+        antes = Medicamento.objects.get(pk=self.med.pk).fechaFin
+        corta = (antes - timedelta(days=1)).isoformat()
+        self.assertEqual(self.client.patch(self.url, {'fechaFin': corta}).status_code, 400)
+        larga = (antes + timedelta(days=5)).isoformat()
+        self.assertEqual(self.client.patch(self.url, {'fechaFin': larga}).status_code, 200)
+
+    def test_terminado_se_elimina_y_queda_en_el_historial(self):
+        RegistroToma.objects.create(medicamento=self.med)
+        Medicamento.objects.filter(pk=self.med.pk).update(fechaFin=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        datos = self.client.get(f'{BASE}/medicamentos/').json()['data']['results']
+        self.assertEqual(len(datos), 1)
+        self.assertFalse(datos[0]['activo'])                               # sigue visible para el historial
+        self.assertEqual(self.client.get(f'{BASE}/tomas/').json()['data']['count'], 1)
+
+    def test_eliminar_dos_veces_no_falla(self):
+        Medicamento.objects.filter(pk=self.med.pk).update(fechaFin=timezone.localdate() - timedelta(days=1))
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+        self.assertEqual(self.client.delete(self.url).status_code, 200)
+
+    def test_no_se_puede_reactivar_un_tratamiento_ajeno(self):
+        ajeno = self.crear_med(self.beto)
+        self.assertEqual(self.client.patch(f'{BASE}/medicamentos/{ajeno.id}/', {'activo': True}).status_code, 404)

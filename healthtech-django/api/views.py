@@ -161,6 +161,23 @@ class MedicamentoViewSet(MisRecursosMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(usuario=self.request.user)
 
+    def destroy(self, request, *args, **kwargs):
+        """
+        Paciente: no puede eliminar un tratamiento en curso. Al terminar, «eliminar» lo archiva (activo=False):
+        sale de su lista pero el tratamiento y todas sus tomas quedan en el historial.
+        Administrador: eliminación definitiva (derecho de eliminación de datos).
+        """
+        medicamento = self.get_object()
+        if es_admin(request.user):
+            medicamento.delete()
+            return Response({'mensaje': 'Recurso eliminado correctamente.'}, status=status.HTTP_200_OK)
+        if vigente(medicamento):
+            raise ValidationError({'estado': ['No puedes eliminar un tratamiento en curso. Podrás eliminarlo cuando termine y quedará en tu historial.']})
+        if medicamento.activo:
+            medicamento.activo = False
+            medicamento.save(update_fields=['activo'])
+        return Response({'mensaje': 'Tratamiento eliminado de tu lista. Queda guardado en tu historial.'}, status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['post'], url_path='confirmar')
     def confirmar(self, request, pk=None):
         """
