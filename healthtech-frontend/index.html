@@ -82,6 +82,10 @@
     <section class="tarjeta ancho" aria-labelledby="tituloHoy">
       <div class="fila"><h1 id="tituloHoy">Pastillero de hoy</h1><span id="fechaHoy" class="suave"></span></div>
       <div id="tomasHoy" aria-live="polite"><p class="suave">Cargando…</p></div>
+      <div style="margin-top:12px">
+        <button id="btnAlarmas" class="btn btn-claro btn-ancho" type="button">⏰ Agregar alarmas al calendario del celular</button>
+        <p id="mensajeAlarmas" class="msg suave" role="status" aria-live="polite">Descarga un archivo de calendario con una alerta a cada hora de toma. Ábrelo desde Safari o Chrome, no desde el ícono instalado.</p>
+      </div>
       <p class="aviso">Esta aplicación no reemplaza a tu médico: no cambies tu dosis sin consultar.</p>
     </section>
 
@@ -138,6 +142,16 @@
         <p id="mensajeFicha" class="msg" role="status" aria-live="polite"></p>
       </form>
     </section>
+
+    <!-- Vista 3c: Historial de tratamientos y tomas -->
+    <section class="tarjeta ancho" aria-labelledby="tituloHistorial">
+      <h2 id="tituloHistorial">Historial</h2>
+      <p class="suave">Aquí quedan guardados tus tratamientos terminados (aunque los elimines de tu lista) y tus tomas diarias.</p>
+      <h3>Tratamientos terminados</h3>
+      <ul id="listaHistorialTrat" class="lista"><li class="suave">Cargando…</li></ul>
+      <h3 style="margin-top:14px">Tomas registradas</h3>
+      <div id="listaHistorialTomas" aria-live="polite"><p class="suave">Cargando…</p></div>
+    </section>
   </div>
 </main>
 
@@ -179,18 +193,35 @@
   </div>
 </dialog>
 
-<!-- ============ Vista 5: Panel del PROFESIONAL (solo lectura) ============ -->
+<!-- ============ Vista 5: Panel del PROFESIONAL (médico / enfermería) ============ -->
 <main id="vistaProfesional" class="contenedor hidden">
   <div class="rejilla">
+    <section class="tarjeta ancho hidden" id="tarjetaAgenda" aria-labelledby="tituloAgenda">
+      <div class="fila"><h2 id="tituloAgenda">Mi agenda: próximos 3 días</h2>
+        <button id="btnActualizarAgenda" class="btn btn-claro" type="button">Actualizar</button></div>
+      <div id="listaAgenda" aria-live="polite"><p class="suave">Cargando…</p></div>
+    </section>
     <section class="tarjeta" aria-labelledby="tituloIncidentes">
       <div class="fila"><h1 id="tituloIncidentes">Incidentes abiertos</h1>
         <button id="btnActualizarIncidentes" class="btn btn-claro" type="button">Actualizar</button></div>
       <ul id="listaIncidentes" class="lista" aria-live="polite"><li class="suave">Cargando…</li></ul>
-      <p class="aviso">Solo ves pacientes con un incidente abierto. Cada consulta queda registrada en la auditoría.</p>
+      <p class="aviso">Un paciente con emergencia activa aparece aquí al instante de actualizar. Cada consulta queda registrada en la auditoría.</p>
     </section>
     <section class="tarjeta" aria-labelledby="tituloDetalle">
-      <h2 id="tituloDetalle">Detalle (solo lectura)</h2>
+      <h2 id="tituloDetalle">Detalle del incidente (solo lectura)</h2>
       <div id="detalleIncidente"><p class="suave">Elige un incidente de la lista.</p></div>
+    </section>
+    <section class="tarjeta" aria-labelledby="tituloBuscar">
+      <h2 id="tituloBuscar">Buscar pacientes</h2>
+      <form id="formBuscar" class="fila" novalidate>
+        <input id="buscaPaciente" type="search" placeholder="Nombre o correo" aria-label="Buscar paciente" maxlength="60">
+        <button class="btn" type="submit">Buscar</button>
+      </form>
+      <ul id="listaPacientes" class="lista" aria-live="polite" style="margin-top:10px"><li class="suave">Cargando…</li></ul>
+    </section>
+    <section class="tarjeta" aria-labelledby="tituloPaciente">
+      <h2 id="tituloPaciente">Paciente</h2>
+      <div id="fichaPaciente"><p class="suave">Elige un paciente de la lista.</p></div>
     </section>
   </div>
 </main>

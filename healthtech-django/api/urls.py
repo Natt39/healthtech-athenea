@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from . import views
+from . import profesional, views
 
 router = SimpleRouter()
 router.register('medicamentos', views.MedicamentoViewSet, basename='medicamento')
@@ -16,4 +16,8 @@ urlpatterns = [
     path('auth/logout/', views.LogoutView.as_view(), name='auth-logout'),
     path('auth/perfil/', views.PerfilView.as_view(), name='auth-perfil'),
     path('ficha/', views.FichaCriticaView.as_view(), name='ficha'),
+    path('pacientes/', profesional.PacientesView.as_view(), name='pacientes'),
+    path('pacientes/<int:pk>/', profesional.PacienteDetalleView.as_view(), name='paciente-detalle'),
+    path('pacientes/<int:pk>/tratamientos/', profesional.PacienteTratamientoView.as_view(), name='paciente-tratamientos'),
+    path('citas/', profesional.CitasView.as_view(), name='citas'),
 ] + router.urls

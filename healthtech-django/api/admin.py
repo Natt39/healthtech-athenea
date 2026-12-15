@@ -49,3 +49,13 @@ class AuditoriaAccesoAdmin(admin.ModelAdmin):
     def has_add_permission(self, request): return False
     def has_change_permission(self, request, obj=None): return False
     def has_delete_permission(self, request, obj=None): return False
+
+
+from .models import Cita  # noqa: E402
+
+
+@admin.register(Cita)
+class CitaAdmin(admin.ModelAdmin):
+    list_display = ('paciente', 'profesional', 'fechaHora', 'motivo', 'estado')
+    list_filter = ('estado',)
+    search_fields = ('paciente__username', 'paciente__first_name', 'motivo')

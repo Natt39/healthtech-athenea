@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from .models import (AuditoriaAcceso, EventoPanico, FichaCritica, Medicamento, PerfilUsuario,
+from .models import (AuditoriaAcceso, Cita, EventoPanico, FichaCritica, Medicamento, PerfilUsuario,
                      RegistroToma)
 
 BASE = '/api/v1'
@@ -800,3 +800,115 @@ class HistorialTratamientosTests(BaseTest):
     def test_no_se_puede_reactivar_un_tratamiento_ajeno(self):
         ajeno = self.crear_med(self.beto)
         self.assertEqual(self.client.patch(f'{BASE}/medicamentos/{ajeno.id}/', {'activo': True}).status_code, 404)
+
+
+
+# ====================================================== Panel del profesional ampliado
+class PanelProfesionalTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        self.enfermera = crear_usuario('enf@correo.cl', rol='enfermero')
+        self.otro_medico = crear_usuario('doc2@correo.cl', rol='medico')
+
+    def datos(self, r):
+        return r.json().get('data', r.json())
+
+    def test_buscar_pacientes_solo_devuelve_pacientes(self):
+        self.login(self.enfermera)
+        r = self.client.get(f'{BASE}/pacientes/?search=correo')
+        self.assertEqual(r.status_code, 200)
+        nombres = {p['nombre'] for p in self.datos(r)}
+        self.assertEqual(nombres, {'ana', 'beto'})            # ni médicos, ni enfermería, ni admin
+        r = self.client.get(f'{BASE}/pacientes/?search=beto')
+        self.assertEqual([p['nombre'] for p in self.datos(r)], ['beto'])
+
+    def test_paciente_no_puede_buscar_ni_ver_fichas(self):
+        self.login(self.ana)
+        self.assertEqual(self.client.get(f'{BASE}/pacientes/').status_code, 403)
+        self.assertEqual(self.client.get(f'{BASE}/pacientes/{self.beto.pk}/').status_code, 403)
+        self.assertEqual(self.client.post(f'{BASE}/pacientes/{self.beto.pk}/tratamientos/', medicamento_payload(), format='json').status_code, 403)
+
+    def test_sin_sesion_responde_401(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(f'{BASE}/pacientes/').status_code, 401)
+
+    def test_detalle_incluye_ficha_tratamientos_tomas_citas_e_incidentes_y_audita(self):
+        med = self.crear_med(self.ana)
+        RegistroToma.objects.create(medicamento=med, dosis='1')
+        FichaCritica.objects.create(usuario=self.ana, alergias=['Penicilina'])
+        Cita.objects.create(paciente=self.ana, profesional=self.medico, fechaHora=timezone.now() - timedelta(days=5), motivo='Control', estado='realizada')
+        EventoPanico.objects.create(usuario=self.ana, estado='cerrado')
+        self.login(self.medico)
+        r = self.client.get(f'{BASE}/pacientes/{self.ana.pk}/')
+        self.assertEqual(r.status_code, 200)
+        d = self.datos(r)
+        self.assertEqual(d['ficha']['alergias'], ['Penicilina'])
+        self.assertEqual(len(d['tratamientos']), 1)
+        self.assertEqual(len(d['tomas']), 1)
+        self.assertEqual(len(d['citas']), 1)
+        self.assertEqual(len(d['incidentes']), 1)
+        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.medico, paciente=self.ana, accion='ver_ficha').exists())
+
+    def test_detalle_de_un_profesional_o_inexistente_es_404(self):
+        self.login(self.enfermera)
+        self.assertEqual(self.client.get(f'{BASE}/pacientes/{self.medico.pk}/').status_code, 404)
+        self.assertEqual(self.client.get(f'{BASE}/pacientes/99999/').status_code, 404)
+
+    def test_enfermeria_agrega_tratamiento_y_el_paciente_lo_ve(self):
+        self.login(self.enfermera)
+        r = self.client.post(f'{BASE}/pacientes/{self.ana.pk}/tratamientos/', medicamento_payload(nombre='Losartán', horas=['08:00', '20:00']), format='json')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Medicamento.objects.get(nombre='Losartán').usuario, self.ana)
+        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.enfermera, paciente=self.ana, accion='crear_tratamiento').exists())
+        self.login(self.ana)
+        nombres = [m['nombre'] for m in self.datos(self.client.get(f'{BASE}/medicamentos/'))['results']] if 'results' in self.datos(self.client.get(f'{BASE}/medicamentos/')) else None
+        self.assertIsNotNone(nombres)
+        self.assertIn('Losartán', nombres)
+
+    def test_tratamiento_del_profesional_valida_dosis(self):
+        self.login(self.medico)
+        malo = medicamento_payload(horarioSemanal={**SEMANA, 'lunes': '0'})
+        self.assertEqual(self.client.post(f'{BASE}/pacientes/{self.ana.pk}/tratamientos/', malo, format='json').status_code, 400)
+
+    def test_profesional_sigue_sin_acceso_a_medicamentos_por_la_ruta_del_paciente(self):
+        self.crear_med(self.ana)
+        self.login(self.medico)
+        r = self.client.get(f'{BASE}/medicamentos/')
+        self.assertEqual(self.datos(r).get('count', len(self.datos(r).get('results', []))), 0)
+
+    def test_agenda_solo_medico_y_solo_3_dias(self):
+        ahora = timezone.now()
+        Cita.objects.create(paciente=self.ana, profesional=self.medico, fechaHora=ahora + timedelta(hours=1), motivo='Hoy')
+        Cita.objects.create(paciente=self.beto, profesional=self.medico, fechaHora=ahora + timedelta(days=2), motivo='En 2 días')
+        Cita.objects.create(paciente=self.beto, profesional=self.medico, fechaHora=ahora + timedelta(days=4), motivo='Lejana')
+        Cita.objects.create(paciente=self.ana, profesional=self.otro_medico, fechaHora=ahora + timedelta(hours=2), motivo='De otro médico')
+        Cita.objects.create(paciente=self.ana, profesional=self.medico, fechaHora=ahora + timedelta(hours=3), motivo='Cancelada', estado='cancelada')
+        self.login(self.medico)
+        r = self.client.get(f'{BASE}/citas/')
+        self.assertEqual(r.status_code, 200)
+        motivos = {c['motivo'] for c in self.datos(r)['citas']}
+        self.assertEqual(motivos, {'Hoy', 'En 2 días'})
+        self.login(self.enfermera)
+        self.assertEqual(self.client.get(f'{BASE}/citas/').status_code, 403)
+        self.login(self.ana)
+        self.assertEqual(self.client.get(f'{BASE}/citas/').status_code, 403)
+
+    def test_medico_agenda_cita_y_valida(self):
+        self.login(self.medico)
+        futura = (timezone.now() + timedelta(days=1)).isoformat()
+        r = self.client.post(f'{BASE}/citas/', {'paciente': self.ana.pk, 'fechaHora': futura, 'motivo': 'Control de presión'}, format='json')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Cita.objects.get().profesional, self.medico)
+        pasada = (timezone.now() - timedelta(days=1)).isoformat()
+        self.assertEqual(self.client.post(f'{BASE}/citas/', {'paciente': self.ana.pk, 'fechaHora': pasada, 'motivo': 'Control'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(f'{BASE}/citas/', {'paciente': self.medico.pk, 'fechaHora': futura, 'motivo': 'Control'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(f'{BASE}/citas/', {'paciente': self.ana.pk, 'fechaHora': futura, 'motivo': '<b>x</b>'}, format='json').status_code, 400)
+        self.login(self.enfermera)
+        self.assertEqual(self.client.post(f'{BASE}/citas/', {'paciente': self.ana.pk, 'fechaHora': futura, 'motivo': 'Control'}, format='json').status_code, 403)
+
+    def test_incidente_abierto_aparece_en_la_busqueda(self):
+        self.login(self.ana)
+        self.assertEqual(self.client.post(f'{BASE}/panico/', {'sintomaReportado': 'mareo'}, format='json').status_code, 201)
+        self.login(self.enfermera)
+        filas = self.datos(self.client.get(f'{BASE}/pacientes/?search=ana'))
+        self.assertTrue(filas[0]['emergenciaAbierta'])

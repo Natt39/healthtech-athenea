@@ -174,3 +174,27 @@ class AuditoriaAcceso(models.Model):
 
     def __str__(self):
         return f'{self.timestamp:%d-%m-%Y %H:%M} {self.accion} ({self.recurso})'
+
+
+class Cita(models.Model):
+    """Cita de un paciente con un médico (alimenta la agenda de los próximos 3 días y las consultas pasadas)."""
+
+    class Estado(models.TextChoices):
+        PROGRAMADA = 'programada', 'Programada'
+        REALIZADA = 'realizada', 'Realizada'
+        CANCELADA = 'cancelada', 'Cancelada'
+
+    paciente = models.ForeignKey(User, on_delete=models.CASCADE, related_name='citas')
+    profesional = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name='citas_agendadas')
+    fechaHora = models.DateTimeField()
+    motivo = models.CharField(max_length=200)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.PROGRAMADA)
+    notas = models.CharField(max_length=500, blank=True, default='')
+
+    class Meta:
+        ordering = ['fechaHora', 'id']
+        indexes = [models.Index(fields=['profesional', 'fechaHora'], name='cita_prof_fecha_idx'),
+                   models.Index(fields=['paciente', '-fechaHora'], name='cita_pac_fecha_idx')]
+
+    def __str__(self):
+        return f'Cita {self.paciente.username} {self.fechaHora:%d-%m-%Y %H:%M} ({self.estado})'
