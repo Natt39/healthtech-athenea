@@ -165,3 +165,15 @@ details.ajuste summary { min-height: 44px; display: flex; align-items: center; c
 #vistaPaciente .toma { border-width: 2px; border-radius: 18px; }
 #vistaPaciente .toma .btn { min-height: 56px; font-size: 1.1rem; }
 #mensajeAlarmas { color: var(--texto-suave); font-weight: 400; font-size: .85rem; }
+
+/* Contraseña con ojo */
+.clave { position: relative; }
+.clave input { padding-right: 56px; }
+.ojo { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 48px; height: 44px; border: 0; background: transparent;
+  font-size: 1.4rem; cursor: pointer; border-radius: 10px; }
+.ojo:focus-visible { outline: 3px solid var(--primario); }
+/* Editor de horarios */
+.editor-horas .hora-fila { display: flex; gap: 6px; align-items: center; }
+.editor-horas .horas { margin: 8px 0; }
+.editor-horas .acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.dosis-unidad { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }

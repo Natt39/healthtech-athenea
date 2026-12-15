@@ -102,7 +102,7 @@ function entrar() {
   if (rol !== 'paciente') {                                      // médico, enfermería o admin: panel profesional
     mostrarVista('profesional');
     $('tabAgenda').classList.toggle('hidden', rol !== 'medico');           // la agenda es solo del médico
-    mostrarTab('Incidentes');
+    mostrarTab(rol === 'medico' ? 'Agenda' : 'Pacientes');
     cargarIncidentes(); buscarPacientes(''); if (rol === 'medico') cargarAgenda();
     return;
   }
@@ -164,10 +164,22 @@ function formatearDosis(texto) {
   const partes = [entero ? String(entero) : '', simbolo].filter(Boolean).join(' ');
   return { texto: partes, valor };
 }
-function cantidadEnPalabras(texto) {
+const UNIDADES = ['mg', 'ml', 'puff'];                          // tipos de dosis que indica el médico
+const esUnidad = u => UNIDADES.includes(String(u || '').trim().toLowerCase());
+/** Con unidad MG, ML o PUFF: «500 mg», «2 puff». Tratamientos antiguos: «1 comprimido». */
+function cantidadEnPalabras(texto, unidad) {
+  if (esOtro(unidad)) return `${String(texto || '').trim().replace(',', '.')} ${nombreOtro(unidad)}`;
+  if (esUnidad(unidad)) {
+    const u = String(unidad).trim().toLowerCase(), crudo = String(texto || '').trim().replace(',', '.');
+    return `${/^\d+(\.\d+)?$/.test(crudo) ? crudo : formatearDosis(texto).texto} ${u}`;
+  }
   const { texto: t, valor } = formatearDosis(texto);
   return `${t} ${valor > 1 ? 'comprimidos' : 'comprimido'}`;
 }
+const esOtro = u => /^otro:/i.test(String(u || '').trim());
+const nombreOtro = u => String(u || '').replace(/^otro:\s*/i, '').trim();
+const etiquetaUnidad = u => esOtro(u) ? nombreOtro(u) : String(u || '');
+const unidadLegada = u => (esUnidad(u) || esOtro(u)) ? '' : String(u || '');
 
 async function cargarMedicamentos() {
   const res = await apiFetch('/medicamentos/?page_size=100');
@@ -201,8 +213,8 @@ function pintarTomasDeHoy() {
     <article class="toma ${f.hecha ? 'hecha' : ''}">
       <div class="hora-texto">${seguro(f.hora)}</div>
       <div class="info"><strong>${seguro(f.m.nombre)}</strong> ${f.m.patologia ? `<span class="etiqueta">${seguro(f.m.patologia)}</span>` : ''}
-        <div class="cantidad">${seguro(cantidadEnPalabras(f.dosis))}</div>
-        <span class="suave">${seguro(f.m.unidadPastilla)}</span>
+        <div class="cantidad">${seguro(cantidadEnPalabras(f.dosis, f.m.unidadPastilla))}</div>
+        <span class="suave">${seguro(unidadLegada(f.m.unidadPastilla))}</span>
         <div class="orden">${f.total > 1 ? `Toma ${f.n} de ${f.total}` : ''}${f.m.fechaFin ? `${f.total > 1 ? ' · ' : ''}hasta el ${seguro(f.m.fechaFin.split('-').reverse().join('/'))}` : ''}</div></div>
       <div>${f.hecha ? '<span class="etiqueta">✓ Tomada</span>'
         : `<button class="btn" data-confirmar="${f.m.id}" data-hora="${seguro(f.hora)}" type="button">Confirmar toma</button>`}</div>
@@ -236,7 +248,7 @@ function revisarHora() {
   alertaEstado.clave = clave; alertaEstado.ronda = ronda;
   const m = f.m;
   $('alertaTitulo').textContent = `Es hora de: ${m.nombre}`;
-  $('alertaDetalle').textContent = `Toma ${cantidadEnPalabras(f.dosis)} (${m.unidadPastilla}).` + (ronda > 0 ? ` Recordatorio n.º ${ronda}: aún no confirmas.` : '');
+  $('alertaDetalle').textContent = `Toma ${cantidadEnPalabras(f.dosis, m.unidadPastilla)}${unidadLegada(m.unidadPastilla) ? ` (${m.unidadPastilla})` : ''}.` + (ronda > 0 ? ` Recordatorio n.º ${ronda}: aún no confirmas.` : '');
   $('alertaToma').classList.remove('hidden');
   pitido();
   if ('Notification' in window && Notification.permission === 'granted') new Notification('HealthTech by Athenea', { body: `Es hora de tomar ${m.nombre}` });
@@ -264,11 +276,11 @@ function generarICS(lista, ahora = new Date()) {
       const fin = new Date(2000, 0, 1, Number(hora.slice(0, 2)), Number(hora.slice(3, 5)) + 15);
       const horaFin = `${String(fin.getHours()).padStart(2, '0')}:${String(fin.getMinutes()).padStart(2, '0')}`;
       const hasta = m.fechaFin ? `;UNTIL=${m.fechaFin.replace(/-/g, '')}T235959` : '';
-      const dosis = cantidadEnPalabras(Object.values(semana).find(Boolean));
+      const dosis = cantidadEnPalabras(Object.values(semana).find(Boolean), m.unidadPastilla);
       lineas.push('BEGIN:VEVENT', `UID:athenea-${m.id}-${i}-${hora.replace(':', '')}@healthtech-athenea`, `DTSTAMP:${sello}`,
         `DTSTART:${icsFecha(inicio, hora)}`, `DTEND:${icsFecha(inicio, horaFin)}`,
         `RRULE:FREQ=WEEKLY;BYDAY=${dias.map(d => ICS_DIA[d]).join(',')}${hasta}`,
-        `SUMMARY:${icsTexto(`💊 Tomar ${m.nombre}`)}`, `DESCRIPTION:${icsTexto(`Toma ${dosis} (${m.unidadPastilla}). Confírmala en HealthTech by Athenea.`)}`,
+        `SUMMARY:${icsTexto(`💊 Tomar ${m.nombre}`)}`, `DESCRIPTION:${icsTexto(`Toma ${dosis}${unidadLegada(m.unidadPastilla) ? ` (${m.unidadPastilla})` : ''}. Confírmala en HealthTech by Athenea.`)}`,
         'BEGIN:VALARM', 'ACTION:AUDIO', 'TRIGGER:PT0S', 'END:VALARM',
         'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsTexto(`Es hora de tomar ${m.nombre}`)}`, 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT');
       eventos++;
@@ -291,16 +303,43 @@ function pitido() {                                    // sonido corto con Web A
 
 // ------------------------------------------------------------------ 5. Tratamientos y ficha crítica
 const fechaCL = iso => String(iso || '').split('-').reverse().join('/');
+/** Editor de horarios: lo usan el paciente (sus tomas) y enfermería (las de un paciente). El médico no lo necesita. */
+function htmlEditorHoras(m, modo) {
+  const fila = h => `<span class="hora-fila"><input type="time" value="${seguro(h)}" aria-label="Hora de toma"><button class="btn btn-claro" data-quitar-hora type="button" aria-label="Quitar esta hora">✕</button></span>`;
+  return `<div class="editor-horas" data-med="${m.id}" data-modo="${modo}">
+    <div class="horas">${horasDe(m).map(fila).join('')}</div>
+    <div class="acciones"><button class="btn btn-claro" data-add-hora type="button">＋ Agregar hora</button>
+      <button class="btn" data-guardar-horas type="button">Guardar horarios</button></div>
+    <p class="msg" role="status" aria-live="polite"></p></div>`;
+}
+document.addEventListener('click', async e => {
+  const ed = e.target.closest?.('.editor-horas'); if (!ed) return;
+  const caja = ed.querySelector('.horas'), msg = ed.querySelector('.msg');
+  if (e.target.matches('[data-quitar-hora]')) {
+    if (caja.children.length > 1) e.target.closest('.hora-fila').remove(); else { msg.className = 'msg'; msg.textContent = 'Debe quedar al menos una hora.'; }
+  } else if (e.target.matches('[data-add-hora]')) {
+    if (caja.children.length >= 6) { msg.className = 'msg'; msg.textContent = 'Máximo 6 tomas por día.'; return; }
+    caja.insertAdjacentHTML('beforeend', '<span class="hora-fila"><input type="time" value="12:00" aria-label="Hora de toma"><button class="btn btn-claro" data-quitar-hora type="button" aria-label="Quitar esta hora">✕</button></span>');
+  } else if (e.target.matches('[data-guardar-horas]')) {
+    const horas = [...caja.querySelectorAll('input')].map(i => i.value).filter(Boolean);
+    const url = ed.dataset.modo === 'enfermeria' ? `/pacientes/${pacienteActual.id}/tratamientos/${ed.dataset.med}/` : `/medicamentos/${ed.dataset.med}/`;
+    const res = await apiFetch(url, { method: 'PATCH', body: JSON.stringify({ horas }) }); const d = await leerJSON(res);
+    if (!res.ok) { msg.className = 'msg'; msg.textContent = textoError(d, 'No se pudieron guardar los horarios.'); return; }
+    if (ed.dataset.modo === 'enfermeria') { await verPaciente(pacienteActual.id); } else { await cargarMedicamentos(); }
+    document.querySelectorAll(`.editor-horas[data-med="${ed.dataset.med}"] .msg`).forEach(x => { x.className = 'msg ok'; x.textContent = 'Horarios guardados.'; });
+  }
+});
 function pintarLista() {
   const lista = medicamentos.filter(m => m.activo);              // los eliminados salen de aquí pero siguen en el historial
   $('listaMedicamentos').innerHTML = lista.length ? lista.map(m => `
-    <li><div class="fila"><span><strong>${seguro(m.nombre)}</strong> · ${seguro(m.unidadPastilla)} · ${horasDe(m).map(seguro).join(', ')}
+    <li><div class="fila"><span><strong>${seguro(m.nombre)}</strong>${unidadLegada(m.unidadPastilla) ? ' · ' + seguro(m.unidadPastilla) : ''} · ${horasDe(m).map(seguro).join(', ')}
       ${m.patologia ? `<span class="etiqueta">${seguro(m.patologia)}</span>` : ''}${m.fechaFin ? ` <span class="suave">hasta ${seguro(fechaCL(m.fechaFin))}</span>` : ' <span class="suave">sin fecha de término</span>'}</span>
       ${vigente(m)
         ? '<span class="etiqueta">En curso</span>'
         : `<button class="btn btn-claro" data-borrar="${m.id}" type="button" aria-label="Eliminar ${seguro(m.nombre)}">Eliminar</button>`}</div>
+      <details class="plegable"><summary>⏰ Cambiar horarios</summary>${htmlEditorHoras(m, 'paciente')}</details>
       ${vigente(m) ? '<div class="suave">No se puede eliminar mientras esté en curso.</div>' : ''}</li>`).join('')
-    : '<li class="suave">Aún no tienes tratamientos.</li>';
+    : '<li class="suave">Aún no tienes tratamientos. Tu médico los indicará.</li>';
 }
 $('listaMedicamentos').addEventListener('click', async e => {
   const id = e.target.dataset?.borrar; if (!id || !confirm('¿Eliminar este tratamiento de tu lista? Quedará guardado en tu historial.')) return;
@@ -331,42 +370,12 @@ async function cargarHistorialTomas() {
   $('listaHistorialTomas').innerHTML = Object.entries(porDia).map(([dia, lista]) => `
     <h4 style="margin:12px 0 6px;text-transform:capitalize">${seguro(dia)}</h4>
     <ul class="lista">${lista.map(t => `<li>${seguro(t.hora)} · <strong>${seguro(t.medicamentoNombre)}</strong>
-      ${t.dosis ? ` · ${seguro(cantidadEnPalabras(t.dosis))}` : ''} <span class="etiqueta">${t.estado === 'tomada' ? '✓ Tomada' : 'Omitida'}</span></li>`).join('')}</ul>`).join('')
+      ${t.dosis ? ` · ${seguro(cantidadEnPalabras(t.dosis, t.medicamentoUnidad))}` : ''} <span class="etiqueta">${t.estado === 'tomada' ? '✓ Tomada' : 'Omitida'}</span></li>`).join('')}</ul>`).join('')
     + (d.next ? '<p class="suave">Se muestran las últimas 100 tomas.</p>' : '');
 }
 
-// Horas sugeridas según las veces al día (se pueden editar).
+// Horas sugeridas según las veces al día (las usa el médico al indicar un tratamiento).
 const HORAS_SUGERIDAS = { 1: ['08:00'], 2: ['08:00', '20:00'], 3: ['08:00', '14:00', '20:00'], 4: ['08:00', '12:00', '16:00', '20:00'] };
-function pintarHorasToma() {
-  const n = Number($('medVeces').value);
-  $('horasToma').innerHTML = HORAS_SUGERIDAS[n].map((h, i) =>
-    `<input type="time" id="hora-${i}" value="${h}" aria-label="Hora de la toma ${i + 1}" required>`).join('');
-}
-$('medVeces').addEventListener('change', pintarHorasToma);
-pintarHorasToma();
-
-$('formMedicamento').addEventListener('submit', async e => {
-  e.preventDefault();
-  const msg = $('mensajeMed'); msg.className = 'msg';
-  const dias = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
-  const porDia = Object.fromEntries(dias.map(d => [d, ($(`dia-${d}`).value || '').trim()]));
-  // Si completó algún día en «Ajustar por día», se usa eso; si no, la misma dosis todos los días.
-  const horarioSemanal = Object.values(porDia).some(Boolean) ? porDia : Object.fromEntries(dias.map(d => [d, $('medDosis').value.trim()]));
-  const horas = [...$('horasToma').querySelectorAll('input')].map(i => i.value).filter(Boolean);
-  const cuerpo = { nombre: $('medNombre').value.trim(), unidadPastilla: $('medUnidad').value.trim(), horas,
-    patologia: $('medPatologia').value.trim(), periodicidad: 'semanal', horarioSemanal };
-  const nDias = Number($('medDias').value);
-  if (nDias > 0) {                                                       // duración: hoy + (n - 1) días
-    const fin = new Date(); fin.setDate(fin.getDate() + nDias - 1);
-    cuerpo.fechaFin = fin.toLocaleDateString('en-CA');
-  }
-  const res = await apiFetch('/medicamentos/', { method: 'POST', body: JSON.stringify(cuerpo) });
-  const d = await leerJSON(res);
-  if (!res.ok) { msg.textContent = textoError(d, 'No se pudo guardar.'); return; }
-  $('formMedicamento').reset(); pintarHorasToma();
-  msg.className = 'msg ok'; msg.textContent = 'Tratamiento guardado.';
-  cargarMedicamentos();
-});
 
 const aLista = texto => texto.split(',').map(s => s.trim()).filter(Boolean);
 async function cargarFicha() {
@@ -429,7 +438,7 @@ function htmlFicha(f) {
 }
 function htmlMedicacion(s) {
   const meds = s?.medicamentos || [], tomas = s?.tomasUltimas24h || [];
-  const filaMed = m => `<li>${seguro((m.horas && m.horas.length ? m.horas : [m.hora]).join(', '))} · <strong>${seguro(m.nombre)}</strong> ${seguro(m.unidad)}${m.patologia ? ` (${seguro(m.patologia)})` : ''}${m.dosisHoy ? ` — hoy: ${seguro(cantidadEnPalabras(m.dosisHoy))}` : ''}</li>`;
+  const filaMed = m => `<li>${seguro((m.horas && m.horas.length ? m.horas : [m.hora]).join(', '))} · <strong>${seguro(m.nombre)}</strong> ${seguro(etiquetaUnidad(m.unidad))}${m.patologia ? ` (${seguro(m.patologia)})` : ''}${m.dosisHoy ? ` — hoy: ${seguro(cantidadEnPalabras(m.dosisHoy, m.unidad))}` : ''}</li>`;
   const filaToma = t => `<li>${seguro(new Date(t.fechaHora).toLocaleString('es-CL'))} · ${seguro(t.medicamento)} (${seguro(t.estado)})</li>`;
   return `<ul class="lista">${meds.length ? meds.map(filaMed).join('') : '<li class="suave">Sin medicamentos activos.</li>'}</ul>
     <p class="suave" style="margin-bottom:4px">Tomas de las últimas 24 h:</p>
@@ -479,7 +488,7 @@ document.querySelectorAll('[data-tabp]').forEach(b => b.addEventListener('click'
 
 /** Pestañas del panel profesional: cada una conserva el diseño de dos tarjetas. */
 function mostrarTab(nombre) {
-  ['Incidentes', 'Pacientes', 'Agenda'].forEach(t => {
+  ['Agenda', 'Pacientes', 'Incidentes'].forEach(t => {
     $('panel' + t).classList.toggle('hidden', t !== nombre);
     $('tab' + t).classList.toggle('btn-claro', t !== nombre);
   });
@@ -488,6 +497,13 @@ document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click',
   mostrarTab(b.dataset.tab);
   if (b.dataset.tab === 'Incidentes') cargarIncidentes();
   if (b.dataset.tab === 'Agenda') cargarAgenda();
+}));
+
+// Ojo para ver la contraseña (evita errores al escribirla)
+document.querySelectorAll('[data-ojo]').forEach(b => b.addEventListener('click', () => {
+  const campo = $(b.dataset.ojo), ver = campo.type === 'password';
+  campo.type = ver ? 'text' : 'password'; b.textContent = ver ? '🙈' : '👁️';
+  b.setAttribute('aria-pressed', String(ver)); b.setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
 }));
 
 // ------------------------------------------------------------------ 8. Pacientes, tratamientos y agenda (profesional)
@@ -507,11 +523,15 @@ $('listaPacientes').addEventListener('click', e => { const id = e.target.dataset
 
 async function verPaciente(id) {
   const caja = $('fichaPaciente'); caja.innerHTML = '<p class="suave">Cargando…</p>';
+  if (!$('dlgPaciente').open) $('dlgPaciente').showModal();
   const res = await apiFetch(`/pacientes/${id}/`); const d = await leerJSON(res);
   if (!res.ok) { caja.innerHTML = `<p class="msg">${seguro(textoError(d, 'No se pudo cargar la ficha.'))}</p>`; return; }
   pacienteActual = d;
   const dia = s => (s.horas && s.horas.length ? s.horas : []).join(', ');
-  const trat = d.tratamientos.map(m => `<li><strong>${seguro(m.nombre)}</strong> ${seguro(m.unidadPastilla)} · ${seguro((m.horas || []).join(', '))}${m.patologia ? ` · ${seguro(m.patologia)}` : ''}<br><span class="suave">${m.activo ? (m.fechaFin ? 'Hasta ' + seguro(m.fechaFin) : 'Continuo') : 'Archivado'}</span></li>`).join('');
+  const puedeHorario = rol === 'enfermero' || rol === 'admin', puedeIndicar = rol === 'medico' || rol === 'admin';
+  const dosisDe = m => { const v = Object.values(m.horarioSemanal || {}).find(Boolean); return v ? cantidadEnPalabras(v, m.unidadPastilla) : ''; };
+  const vecesDe = m => { const n = (m.horas || []).length; return n ? `${n} ${n === 1 ? 'vez' : 'veces'} al día` : ''; };
+  const trat = d.tratamientos.map(m => `<li><strong>${seguro(m.nombre)}</strong>${unidadLegada(m.unidadPastilla) ? ' ' + seguro(m.unidadPastilla) : ''}${m.patologia ? ` · ${seguro(m.patologia)}` : ''}<br>${seguro([dosisDe(m), vecesDe(m)].filter(Boolean).join(' · '))}${puedeHorario ? ` <span class="suave">(${seguro((m.horas || []).join(', '))})</span>` : ''}<br><span class="suave">${m.activo ? (m.fechaFin ? 'Hasta ' + seguro(m.fechaFin) : 'Continuo') : 'Archivado'}</span>${puedeHorario && m.activo ? `<details class="plegable"><summary>⏰ Cambiar horarios</summary>${htmlEditorHoras(m, 'enfermeria')}</details>` : ''}</li>`).join('');
   const tomas = d.tomas.map(t => `<li>${seguro(new Date(t.fechaHora).toLocaleString('es-CL'))} · ${seguro(t.medicamento)} (${seguro(t.estado)})</li>`).join('');
   const ahora = Date.now();
   const futuras = d.citas.filter(c => c.estado === 'programada' && new Date(c.fechaHora) >= ahora);
@@ -519,20 +539,27 @@ async function verPaciente(id) {
   const fc = c => `<li>${seguro(fmtFecha(c.fechaHora))} · ${seguro(c.motivo)}<br><span class="suave">${seguro(c.estado)}${c.profesionalNombre ? ' · ' + seguro(c.profesionalNombre) : ''}</span></li>`;
   const inc = d.incidentes.map(i => `<li>${seguro(new Date(i.fechaActivacion).toLocaleString('es-CL'))} · ${seguro(i.sintomaReportado || 'Sin síntoma')}<br><span class="suave">${seguro(i.estado)}</span></li>`).join('');
   const lista = (items, vacio) => `<ul class="lista">${items || `<li class="suave">${vacio}</li>`}</ul>`;
-  caja.innerHTML = `<h3>${seguro(d.nombre)}</h3><p class="suave">${seguro(d.email)}</p>
+  const proxima = futuras.slice().sort((x, y) => new Date(x.fechaHora) - new Date(y.fechaHora))[0];
+  caja.innerHTML = `<h3 id="tituloPaciente">${seguro(d.nombre)}</h3><p class="suave">${seguro(d.email)}</p>
+    <div class="caja" style="border-left:6px solid var(--primario,#4b3fd6)"><h3>Próxima cita</h3>${proxima ? `<p><strong>${seguro(fmtFecha(proxima.fechaHora))}</strong><br>Motivo: ${seguro(proxima.motivo)}</p>` : '<p class="suave">Sin cita programada.</p>'}</div>
     <div class="caja"><h3>Ficha crítica</h3>${htmlFicha(d.ficha)}</div>
     <div class="caja"><h3>Tratamientos</h3>${lista(trat, 'Sin tratamientos.')}</div>
-    <div class="caja"><h3>Agregar tratamiento</h3>
+    ${puedeIndicar ? `<div class="caja"><h3>Indicar tratamiento</h3>
       <form id="formTratPaciente" novalidate>
-        <div class="campo"><label for="tpNombre">Medicamento</label><input id="tpNombre" type="text" required></div>
-        <div class="campo"><label for="tpUnidad">Unidad</label><input id="tpUnidad" type="text" placeholder="Ej: 500 mg" required></div>
-        <div class="campo"><label for="tpPatologia">Patología (opcional)</label><input id="tpPatologia" type="text"></div>
-        <div class="campo"><label for="tpHoras">Horas de toma (HH:MM, separadas por coma)</label><input id="tpHoras" type="text" value="08:00" required></div>
-        <div class="campo"><label for="tpDosis">Dosis por toma</label><input id="tpDosis" type="text" value="1" required></div>
-        <div class="campo"><label for="tpDias">Duración en días (vacío = continuo)</label><input id="tpDias" type="number" min="1" max="365"></div>
+        <div class="campo"><label for="tpNombre">Medicamento</label><input id="tpNombre" type="text" placeholder="Ej: Amoxicilina" required></div>
+        <div class="campo"><label for="tpPatologia">Patología (opcional)</label><input id="tpPatologia" type="text" placeholder="Ej: Rinosinusitis"></div>
+        <div class="campo"><label for="tpDosis">Dosis por toma</label>
+          <div class="dosis-unidad"><input id="tpDosis" type="text" inputmode="decimal" placeholder="Ej: 500" required>
+            <select id="tpUnidad" aria-label="Tipo de medicamento">${UNIDADES.map(u => `<option value="${u}">${u.toUpperCase()}</option>`).join('')}<option value="otro">Otro…</option></select></div>
+          <input id="tpOtro" class="hidden" type="text" maxlength="30" placeholder="¿Cuál? Ej: gotas, comprimidos" aria-label="Otro tipo de dosis" style="margin-top:8px"></div>
+        <div class="campo"><label for="tpVeces">Veces al día</label>
+          <select id="tpVeces"><option value="1">1 vez al día</option><option value="2">2 veces al día</option><option value="3">3 veces al día</option><option value="4">4 veces al día</option></select></div>
+        <div class="campo"><label for="tpDias">Duración del tratamiento</label>
+          <select id="tpDias"><option value="">Elige la duración…</option><option value="3">3 días</option><option value="5">5 días</option><option value="7">7 días</option><option value="15">15 días</option><option value="21">21 días</option><option value="permanente">Permanente (continuo)</option><option value="otro">Otro…</option></select>
+          <input id="tpDiasOtro" class="hidden" type="number" min="1" max="365" inputmode="numeric" placeholder="Número de días (1 a 365)" aria-label="Otra duración en días" style="margin-top:8px"></div>
         <button class="btn btn-ancho" type="submit">Indicar tratamiento</button>
         <p id="mensajeTrat" class="msg" role="status" aria-live="polite"></p>
-      </form></div>
+      </form></div>` : ''}
     <div class="caja"><h3>Consultas pasadas</h3>${lista(pasadas.map(fc).join(''), 'Sin consultas anteriores.')}</div>
     <div class="caja"><h3>Próximas citas</h3>${lista(futuras.map(fc).join(''), 'Sin citas programadas.')}</div>
     ${rol === 'medico' || rol === 'admin' ? `<div class="caja"><h3>Agendar cita</h3>
@@ -547,15 +574,30 @@ async function verPaciente(id) {
     <p class="aviso">Solo lectura, salvo indicar tratamientos y agendar citas. Esta consulta quedó registrada en la auditoría.</p>`;
 }
 
+document.addEventListener('change', e => {
+  if (e.target.id === 'tpDias') { $('tpDiasOtro').classList.toggle('hidden', e.target.value !== 'otro'); if (e.target.value === 'otro') $('tpDiasOtro').focus(); return; }
+  if (e.target.id !== 'tpUnidad') return;
+  $('tpOtro').classList.toggle('hidden', e.target.value !== 'otro');
+  if (e.target.value === 'otro') $('tpOtro').focus();
+});
 document.addEventListener('submit', async e => {
   if (e.target.id === 'formTratPaciente') {
     e.preventDefault();
     const msg = $('mensajeTrat'); msg.textContent = '';
-    const dosis = $('tpDosis').value.trim();
+    const dosis = $('tpDosis').value.trim().replace(',', '.');
     const horarioSemanal = Object.fromEntries(['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'].map(x => [x, dosis]));
-    const cuerpo = { nombre: $('tpNombre').value.trim(), unidadPastilla: $('tpUnidad').value.trim(), patologia: $('tpPatologia').value.trim(),
-      horas: $('tpHoras').value.split(',').map(x => x.trim()).filter(Boolean), periodicidad: 'semanal', horarioSemanal };
-    const n = Number($('tpDias').value);
+    let unidad = $('tpUnidad').value;
+    if (unidad === 'otro') {
+      const otro = $('tpOtro').value.trim();
+      if (!otro) { msg.textContent = 'Escribe cuál es el tipo de dosis (ej: gotas).'; return; }
+      unidad = 'otro: ' + otro;
+    }
+    const cuerpo = { nombre: $('tpNombre').value.trim(), unidadPastilla: unidad, patologia: $('tpPatologia').value.trim(),
+      horas: HORAS_SUGERIDAS[Number($('tpVeces').value)], periodicidad: 'semanal', horarioSemanal };
+    const dur = $('tpDias').value;
+    if (!dur) { msg.textContent = 'Elige la duración del tratamiento.'; return; }
+    const n = dur === 'permanente' ? 0 : Number(dur === 'otro' ? $('tpDiasOtro').value : dur);
+    if (dur === 'otro' && !(Number.isInteger(n) && n >= 1 && n <= 365)) { msg.textContent = 'Escribe un número de días entre 1 y 365.'; return; }
     if (n > 0) { const fin = new Date(); fin.setDate(fin.getDate() + n - 1); cuerpo.fechaFin = fin.toLocaleDateString('en-CA'); }
     const res = await apiFetch(`/pacientes/${pacienteActual.id}/tratamientos/`, { method: 'POST', body: JSON.stringify(cuerpo) });
     const d = await leerJSON(res);
@@ -582,11 +624,12 @@ async function cargarAgenda() {
   const base = new Date(d.desde + 'T12:00:00');
   const dias = [0, 1, 2].map(i => { const f = new Date(base); f.setDate(f.getDate() + i); return f.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }); });
   caja.innerHTML = dias.map((k, i) => `<div class="caja"><h3>${i === 0 ? 'Hoy · ' : i === 1 ? 'Mañana · ' : ''}${seguro(k)}</h3>
-    <ul class="lista">${(porDia[k] || []).map(c => `<li><strong>${seguro(new Date(c.fechaHora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }))}</strong> · ${seguro(c.pacienteNombre)}<br><span class="suave">${seguro(c.motivo)}</span>
+    <ul class="lista">${(porDia[k] || []).map(c => `<li><strong>${seguro(new Date(c.fechaHora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }))}</strong> · ${seguro(c.pacienteNombre)}<br><strong>Motivo:</strong> ${seguro(c.motivo)}
       <button class="btn btn-claro" data-paciente="${c.paciente}" type="button" style="margin-top:6px">Ver ficha</button></li>`).join('') || '<li class="suave">Sin citas.</li>'}</ul></div>`).join('');
 }
 $('btnActualizarAgenda').addEventListener('click', cargarAgenda);
-$('listaAgenda').addEventListener('click', e => { const id = e.target.dataset?.paciente; if (id) { mostrarTab('Pacientes'); verPaciente(id); } });
+$('btnCerrarPaciente').addEventListener('click', () => $('dlgPaciente').close());
+$('listaAgenda').addEventListener('click', e => { const id = e.target.dataset?.paciente; if (id) verPaciente(id); });
 
 // ------------------------------------------------------------------ Arranque
 if (token && rol) entrar(); else mostrarVista('auth');

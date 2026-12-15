@@ -39,7 +39,7 @@
         <div class="campo"><label for="loginEmail">Correo electrónico</label>
           <input id="loginEmail" type="email" autocomplete="email" required></div>
         <div class="campo"><label for="loginPassword">Contraseña</label>
-          <input id="loginPassword" type="password" autocomplete="current-password" required></div>
+          <div class="clave"><input id="loginPassword" type="password" autocomplete="current-password" required><button class="ojo" type="button" data-ojo="loginPassword" aria-label="Mostrar contraseña" aria-pressed="false">👁️</button></div></div>
         <button class="btn btn-ancho" type="submit">Ingresar</button>
       </form>
       <p id="mensajeLogin" class="msg" role="status" aria-live="polite"></p>
@@ -55,7 +55,7 @@
         <div class="campo"><label for="regEmail">Correo electrónico</label>
           <input id="regEmail" type="email" autocomplete="email" required></div>
         <div class="campo"><label for="regPassword">Contraseña (mínimo 8 caracteres)</label>
-          <input id="regPassword" type="password" autocomplete="new-password" required minlength="8"></div>
+          <div class="clave"><input id="regPassword" type="password" autocomplete="new-password" required minlength="8"><button class="ojo" type="button" data-ojo="regPassword" aria-label="Mostrar contraseña" aria-pressed="false">👁️</button></div></div>
         <label class="suave" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:12px">
           <input id="regTerminos" type="checkbox" required style="width:24px;height:24px;flex:none">
           Acepto el tratamiento de mis datos de salud para el funcionamiento de la aplicación.</label>
@@ -100,33 +100,7 @@
     <!-- Vista 3a: Mis tratamientos -->
     <section class="tarjeta ancho" aria-labelledby="tituloTrat">
       <h2 id="tituloTrat">Mis tratamientos</h2>
-      <form id="formMedicamento" novalidate>
-        <div class="dos-col">
-          <div class="campo"><label for="medNombre">Medicamento</label><input id="medNombre" type="text" placeholder="Ej: Amoxicilina" required></div>
-          <div class="campo"><label for="medPatologia">Patología (opcional)</label><input id="medPatologia" type="text" placeholder="Ej: Rinosinusitis"></div>
-          <div class="campo"><label for="medUnidad">Unidad</label><input id="medUnidad" type="text" placeholder="Ej: 500 mg" required></div>
-          <div class="campo"><label for="medVeces">Veces al día</label>
-            <select id="medVeces"><option value="1">1 vez al día</option><option value="2">2 veces al día</option>
-              <option value="3">3 veces al día</option><option value="4">4 veces al día</option></select></div>
-        </div>
-        <div class="campo"><label>Hora de cada toma (puedes cambiarlas)</label><div id="horasToma" class="horas"></div></div>
-        <div class="dos-col">
-          <div class="campo"><label for="medDosis">Dosis por toma</label><input id="medDosis" type="text" value="1" placeholder="1, 1/2 o 1+1/2" required></div>
-          <div class="campo"><label for="medDias">Duración en días (opcional)</label><input id="medDias" type="number" min="1" max="365" placeholder="Ej: 7 (vacío = continuo)"></div>
-        </div>
-        <details class="ajuste">
-          <summary>Ajustar la dosis por día de la semana (opcional)</summary>
-          <p class="suave">Si completas algún día, solo se tomará en los días con dosis.</p>
-          <div class="dias campo">
-            <input id="dia-lunes" placeholder="Lu" aria-label="Lunes"><input id="dia-martes" placeholder="Ma" aria-label="Martes">
-            <input id="dia-miercoles" placeholder="Mi" aria-label="Miércoles"><input id="dia-jueves" placeholder="Ju" aria-label="Jueves">
-            <input id="dia-viernes" placeholder="Vi" aria-label="Viernes"><input id="dia-sabado" placeholder="Sa" aria-label="Sábado">
-            <input id="dia-domingo" placeholder="Do" aria-label="Domingo">
-          </div>
-        </details>
-        <button class="btn btn-ancho" type="submit">Guardar tratamiento</button>
-        <p id="mensajeMed" class="msg" role="status" aria-live="polite"></p>
-      </form>
+      <p class="aviso">💡 Tu médico indica tus tratamientos. Tú puedes cambiar la <strong>hora de cada toma</strong> para que calce con tu rutina.</p>
       <h3 style="margin-top:14px">Lista activa</h3>
       <ul id="listaMedicamentos" class="lista"><li class="suave">Cargando…</li></ul>
     </section>
@@ -174,6 +148,13 @@
 </div>
 
 <!-- Ventana de confirmación (evita activarlo por accidente) -->
+<dialog id="dlgPaciente" aria-label="Ficha del paciente">
+  <div class="dialogo">
+    <button id="btnCerrarPaciente" class="btn btn-claro" type="button" style="float:right">✕ Cerrar</button>
+    <div id="fichaPaciente"><p class="suave">Cargando…</p></div>
+  </div>
+</dialog>
+
 <dialog id="dlgConfirmar" aria-labelledby="tituloConfirmar">
   <form method="dialog" class="dialogo" id="formPanico">
     <h2 id="tituloConfirmar">¿Activar emergencia?</h2>
@@ -213,12 +194,30 @@
 <!-- ============ Vista 5: Panel del PROFESIONAL (médico / enfermería) ============ -->
 <main id="vistaProfesional" class="contenedor hidden">
   <nav class="fila" aria-label="Secciones del panel" style="gap:8px;justify-content:flex-start;margin-bottom:16px;flex-wrap:wrap">
-    <button class="btn" id="tabIncidentes" data-tab="Incidentes" type="button">🚨 Incidentes</button>
-    <button class="btn btn-claro" id="tabPacientes" data-tab="Pacientes" type="button">👥 Pacientes</button>
     <button class="btn btn-claro hidden" id="tabAgenda" data-tab="Agenda" type="button">📅 Agenda</button>
+    <button class="btn btn-claro" id="tabPacientes" data-tab="Pacientes" type="button">👥 Pacientes</button>
+    <button class="btn" id="tabIncidentes" data-tab="Incidentes" type="button">🚨 Incidentes</button>
   </nav>
 
-  <div id="panelIncidentes" class="rejilla">
+  <div id="panelAgenda" class="rejilla hidden">
+    <section class="tarjeta ancho" aria-labelledby="tituloAgenda">
+      <div class="fila"><h1 id="tituloAgenda">Mi agenda: próximos 3 días</h1>
+        <button id="btnActualizarAgenda" class="btn btn-claro" type="button">Actualizar</button></div>
+      <div id="listaAgenda" aria-live="polite"><p class="suave">Cargando…</p></div>
+    </section>
+  </div>
+  <div id="panelPacientes" class="hidden">
+    <section class="tarjeta" aria-labelledby="tituloBuscar">
+      <h1 id="tituloBuscar">Pacientes</h1>
+      <form id="formBuscar" class="fila" novalidate>
+        <input id="buscaPaciente" type="search" placeholder="Nombre o correo" aria-label="Buscar paciente" maxlength="60">
+        <button class="btn" type="submit">Buscar</button>
+      </form>
+      <ul id="listaPacientes" class="lista" aria-live="polite" style="margin-top:10px"><li class="suave">Cargando…</li></ul>
+    </section>
+  </div>
+
+  <div id="panelIncidentes" class="rejilla hidden">
     <section class="tarjeta" aria-labelledby="tituloIncidentes">
       <div class="fila"><h1 id="tituloIncidentes">Incidentes abiertos</h1>
         <button id="btnActualizarIncidentes" class="btn btn-claro" type="button">Actualizar</button></div>
@@ -231,28 +230,6 @@
     </section>
   </div>
 
-  <div id="panelPacientes" class="rejilla hidden">
-    <section class="tarjeta" aria-labelledby="tituloBuscar">
-      <h1 id="tituloBuscar">Pacientes</h1>
-      <form id="formBuscar" class="fila" novalidate>
-        <input id="buscaPaciente" type="search" placeholder="Nombre o correo" aria-label="Buscar paciente" maxlength="60">
-        <button class="btn" type="submit">Buscar</button>
-      </form>
-      <ul id="listaPacientes" class="lista" aria-live="polite" style="margin-top:10px"><li class="suave">Cargando…</li></ul>
-    </section>
-    <section class="tarjeta" aria-labelledby="tituloPaciente">
-      <h2 id="tituloPaciente">Ficha del paciente</h2>
-      <div id="fichaPaciente"><p class="suave">Elige un paciente de la lista.</p></div>
-    </section>
-  </div>
-
-  <div id="panelAgenda" class="rejilla hidden">
-    <section class="tarjeta ancho" aria-labelledby="tituloAgenda">
-      <div class="fila"><h1 id="tituloAgenda">Mi agenda: próximos 3 días</h1>
-        <button id="btnActualizarAgenda" class="btn btn-claro" type="button">Actualizar</button></div>
-      <div id="listaAgenda" aria-live="polite"><p class="suave">Cargando…</p></div>
-    </section>
-  </div>
 </main>
 
 <!-- Alerta de hora de toma -->
