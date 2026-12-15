@@ -19,5 +19,6 @@ urlpatterns = [
     path('pacientes/', profesional.PacientesView.as_view(), name='pacientes'),
     path('pacientes/<int:pk>/', profesional.PacienteDetalleView.as_view(), name='paciente-detalle'),
     path('pacientes/<int:pk>/tratamientos/', profesional.PacienteTratamientoView.as_view(), name='paciente-tratamientos'),
+    path('pacientes/<int:pk>/tratamientos/<int:mid>/', profesional.PacienteHorarioView.as_view(), name='paciente-horario'),
     path('citas/', profesional.CitasView.as_view(), name='citas'),
 ] + router.urls

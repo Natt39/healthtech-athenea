@@ -76,7 +76,13 @@
 
 <!-- ============ VISTAS 2 y 3: Panel del PACIENTE ============ -->
 <main id="vistaPaciente" class="contenedor hidden">
-  <div class="rejilla">
+  <nav class="fila" aria-label="Secciones" style="gap:8px;justify-content:flex-start;margin-bottom:16px;flex-wrap:wrap">
+    <button class="btn" id="tabpHoy" data-tabp="Hoy" type="button">💊 Hoy <span id="contadorHoy" class="contador hidden"></span></button>
+    <button class="btn btn-claro" id="tabpTrat" data-tabp="Trat" type="button">📋 Tratamientos</button>
+    <button class="btn btn-claro" id="tabpFicha" data-tabp="Ficha" type="button">🪪 Mi ficha</button>
+    <button class="btn btn-claro" id="tabpHist" data-tabp="Hist" type="button">🕘 Historial</button>
+  </nav>
+  <div id="panelpHoy" class="rejilla">
 
     <!-- Vista 2: Pastillero diario -->
     <section class="tarjeta ancho" aria-labelledby="tituloHoy">
@@ -89,8 +95,10 @@
       <p class="aviso">Esta aplicación no reemplaza a tu médico: no cambies tu dosis sin consultar.</p>
     </section>
 
+  </div>
+  <div id="panelpTrat" class="rejilla hidden">
     <!-- Vista 3a: Mis tratamientos -->
-    <section class="tarjeta" aria-labelledby="tituloTrat">
+    <section class="tarjeta ancho" aria-labelledby="tituloTrat">
       <h2 id="tituloTrat">Mis tratamientos</h2>
       <form id="formMedicamento" novalidate>
         <div class="dos-col">
@@ -123,8 +131,10 @@
       <ul id="listaMedicamentos" class="lista"><li class="suave">Cargando…</li></ul>
     </section>
 
+  </div>
+  <div id="panelpFicha" class="rejilla hidden">
     <!-- Vista 3b: Ficha crítica -->
-    <section class="tarjeta" aria-labelledby="tituloFicha">
+    <section class="tarjeta ancho" aria-labelledby="tituloFicha">
       <h2 id="tituloFicha">Ficha crítica de emergencia</h2>
       <p class="suave">Es lo primero que verá un profesional si activas el botón de pánico.</p>
       <form id="formFicha" novalidate>
@@ -143,6 +153,8 @@
       </form>
     </section>
 
+  </div>
+  <div id="panelpHist" class="rejilla hidden">
     <!-- Vista 3c: Historial de tratamientos y tomas -->
     <section class="tarjeta ancho" aria-labelledby="tituloHistorial">
       <h2 id="tituloHistorial">Historial</h2>
@@ -176,43 +188,52 @@
   </form>
 </dialog>
 
-<!-- Vista 4: Pantalla de emergencia -->
+<!-- Vista 4: Pantalla de emergencia (3 pasos, botones grandes) -->
 <dialog id="dlgEmergencia" aria-labelledby="tituloEmergencia">
   <div class="dialogo emergencia">
-    <h2 id="tituloEmergencia">Emergencia activada</h2>
-    <a class="grande-131" href="tel:131">📞 Llamar al 131 (SAMU)</a>
-    <a id="enlaceSala" class="btn btn-ancho" href="#" target="_blank" rel="noopener noreferrer">🎥 Abrir videollamada con profesional</a>
-    <p class="suave" id="estadoSala">La sala está lista. Comparte este enlace solo con quien te atienda.</p>
-    <div class="caja"><h3>Mi ficha</h3><div id="emFicha"></div></div>
-    <div class="caja"><h3>Medicación de hoy y últimas 24 h</h3><div id="emMedicacion"></div></div>
-    <p class="aviso"><strong>Importante:</strong> esta aplicación orienta y facilita la comunicación; no diagnostica ni reemplaza la atención presencial.</p>
-    <div class="fila" style="margin-top:14px">
-      <button id="btnCerrarVentana" class="btn btn-claro" type="button">Ocultar</button>
-      <button id="btnCerrarIncidente" class="btn btn-claro" type="button">Ya estoy bien: cerrar incidente</button>
+    <div class="cabecera-emergencia">
+      <span class="icono-grande" aria-hidden="true">🚨</span>
+      <h2 id="tituloEmergencia">Emergencia activada</h2>
+      <p>Tranquilo/a. Un profesional puede ver tus datos. Sigue estos pasos:</p>
     </div>
+    <a class="paso paso-rojo" href="tel:131"><span class="num">1</span><span>Llamar al 131<small>Urgencias (SAMU)</small></span></a>
+    <a id="enlaceSala" class="paso paso-verde" href="#" target="_blank" rel="noopener noreferrer"><span class="num">2</span><span>Videollamada con un profesional<small>Se abre en otra pestaña. Toca «Permitir» cámara y micrófono.</small></span></a>
+    <details class="plegable"><summary>📋 Ver mi ficha y mi medicación</summary>
+      <div class="caja"><h3>Mi ficha</h3><div id="emFicha"></div></div>
+      <div class="caja"><h3>Medicación</h3><div id="emMedicacion"></div></div>
+    </details>
+    <div class="fila" style="margin-top:14px">
+      <button id="btnCerrarVentana" class="btn btn-claro" type="button">Volver</button>
+      <button id="btnCerrarIncidente" class="btn btn-claro" type="button">✅ Ya estoy bien</button>
+    </div>
+    <p class="suave" style="font-size:.8rem;margin:10px 0 0">La app orienta; no reemplaza la atención presencial.</p>
   </div>
 </dialog>
 
 <!-- ============ Vista 5: Panel del PROFESIONAL (médico / enfermería) ============ -->
 <main id="vistaProfesional" class="contenedor hidden">
-  <div class="rejilla">
-    <section class="tarjeta ancho hidden" id="tarjetaAgenda" aria-labelledby="tituloAgenda">
-      <div class="fila"><h2 id="tituloAgenda">Mi agenda: próximos 3 días</h2>
-        <button id="btnActualizarAgenda" class="btn btn-claro" type="button">Actualizar</button></div>
-      <div id="listaAgenda" aria-live="polite"><p class="suave">Cargando…</p></div>
-    </section>
+  <nav class="fila" aria-label="Secciones del panel" style="gap:8px;justify-content:flex-start;margin-bottom:16px;flex-wrap:wrap">
+    <button class="btn" id="tabIncidentes" data-tab="Incidentes" type="button">🚨 Incidentes</button>
+    <button class="btn btn-claro" id="tabPacientes" data-tab="Pacientes" type="button">👥 Pacientes</button>
+    <button class="btn btn-claro hidden" id="tabAgenda" data-tab="Agenda" type="button">📅 Agenda</button>
+  </nav>
+
+  <div id="panelIncidentes" class="rejilla">
     <section class="tarjeta" aria-labelledby="tituloIncidentes">
       <div class="fila"><h1 id="tituloIncidentes">Incidentes abiertos</h1>
         <button id="btnActualizarIncidentes" class="btn btn-claro" type="button">Actualizar</button></div>
       <ul id="listaIncidentes" class="lista" aria-live="polite"><li class="suave">Cargando…</li></ul>
-      <p class="aviso">Un paciente con emergencia activa aparece aquí al instante de actualizar. Cada consulta queda registrada en la auditoría.</p>
+      <p class="aviso">Aquí aparece de inmediato cualquier paciente que active su botón de emergencia. Cada consulta queda registrada en la auditoría.</p>
     </section>
     <section class="tarjeta" aria-labelledby="tituloDetalle">
-      <h2 id="tituloDetalle">Detalle del incidente (solo lectura)</h2>
+      <h2 id="tituloDetalle">Detalle (solo lectura)</h2>
       <div id="detalleIncidente"><p class="suave">Elige un incidente de la lista.</p></div>
     </section>
+  </div>
+
+  <div id="panelPacientes" class="rejilla hidden">
     <section class="tarjeta" aria-labelledby="tituloBuscar">
-      <h2 id="tituloBuscar">Buscar pacientes</h2>
+      <h1 id="tituloBuscar">Pacientes</h1>
       <form id="formBuscar" class="fila" novalidate>
         <input id="buscaPaciente" type="search" placeholder="Nombre o correo" aria-label="Buscar paciente" maxlength="60">
         <button class="btn" type="submit">Buscar</button>
@@ -220,8 +241,16 @@
       <ul id="listaPacientes" class="lista" aria-live="polite" style="margin-top:10px"><li class="suave">Cargando…</li></ul>
     </section>
     <section class="tarjeta" aria-labelledby="tituloPaciente">
-      <h2 id="tituloPaciente">Paciente</h2>
+      <h2 id="tituloPaciente">Ficha del paciente</h2>
       <div id="fichaPaciente"><p class="suave">Elige un paciente de la lista.</p></div>
+    </section>
+  </div>
+
+  <div id="panelAgenda" class="rejilla hidden">
+    <section class="tarjeta ancho" aria-labelledby="tituloAgenda">
+      <div class="fila"><h1 id="tituloAgenda">Mi agenda: próximos 3 días</h1>
+        <button id="btnActualizarAgenda" class="btn btn-claro" type="button">Actualizar</button></div>
+      <div id="listaAgenda" aria-live="polite"><p class="suave">Cargando…</p></div>
     </section>
   </div>
 </main>

@@ -101,12 +101,14 @@ function mostrarVista(cual) {
 function entrar() {
   if (rol !== 'paciente') {                                      // médico, enfermería o admin: panel profesional
     mostrarVista('profesional');
-    $('tarjetaAgenda').classList.toggle('hidden', rol !== 'medico');      // la agenda es solo del médico
+    $('tabAgenda').classList.toggle('hidden', rol !== 'medico');           // la agenda es solo del médico
+    mostrarTab('Incidentes');
     cargarIncidentes(); buscarPacientes(''); if (rol === 'medico') cargarAgenda();
     return;
   }
   mostrarVista('paciente');
   $('fechaHoy').textContent = new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+  mostrarTabPaciente('Hoy');
   cargarMedicamentos(); cargarFicha(); cargarIncidenteAbierto();
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
   clearInterval(temporizador); temporizador = setInterval(revisarHora, 30000);
@@ -192,6 +194,8 @@ function tomasDelDia() {
 
 function pintarTomasDeHoy() {
   const filas = tomasDelDia();
+  const pend = filas.filter(f => !f.hecha).length;
+  $('contadorHoy').textContent = pend; $('contadorHoy').classList.toggle('hidden', !pend);
   if (!filas.length) { $('tomasHoy').innerHTML = '<p>Hoy no tienes tomas programadas. 🎉</p>'; return; }
   $('tomasHoy').innerHTML = filas.map(f => `
     <article class="toma ${f.hecha ? 'hecha' : ''}">
@@ -448,13 +452,43 @@ $('listaIncidentes').addEventListener('click', async e => {
   const id = e.target.dataset?.ver; if (!id) return;
   const res = await apiFetch(`/panico/${id}/`); const d = await leerJSON(res);
   if (!res.ok) { $('detalleIncidente').innerHTML = `<p class="msg">${seguro(textoError(d, 'El incidente ya no está disponible.'))}</p>`; cargarIncidentes(); return; }
-  $('detalleIncidente').innerHTML = `<h3>${seguro(d.paciente)}</h3>
-    <p class="suave">${seguro(d.sintomaReportado || 'Sin síntoma indicado')}</p>
-    <div class="caja"><h3>Ficha crítica</h3>${htmlFicha(d.ficha)}</div>
-    <div class="caja"><h3>Medicación</h3>${htmlMedicacion(d.snapshotMedicacion)}</div>
-    <a class="btn btn-ancho" href="${seguro(d.salaUrl)}" target="_blank" rel="noopener noreferrer">🎥 Entrar a la sala de teleorientación</a>
-    <p class="aviso">Vista de solo lectura. Esta consulta quedó registrada en la auditoría.</p>`;
+  const f = d.ficha || {}, lista = x => (x && x.length) ? x.map(seguro).join(', ') : 'Sin datos';
+  const meds = d.snapshotMedicacion?.medicamentos || [];
+  $('detalleIncidente').innerHTML = `<div class="cabecera-paciente"><h3>🚨 ${seguro(d.paciente)}</h3>
+      <p style="margin:4px 0 0"><strong>Dice:</strong> ${seguro(d.sintomaReportado || 'Sin síntoma indicado')}</p></div>
+    <a class="paso paso-verde" href="${seguro(d.salaUrl)}" target="_blank" rel="noopener noreferrer"><span class="num">🎥</span><span>Entrar a la videollamada<small>Se abre en otra pestaña. Permite cámara y micrófono.</small></span></a>
+    <div class="datos-clave">
+      <div class="dato alerta"><b>⚠️ Alergias</b><span>${lista(f.alergias)}</span></div>
+      <div class="dato"><b>🩸 Grupo sanguíneo</b><span>${seguro(f.grupoSanguineo || 'Sin datos')}</span></div>
+      <div class="dato"><b>📞 Contacto</b><span>${seguro(f.contactoNombre || 'Sin datos')} ${seguro(f.contactoTelefono || '')}</span></div>
+      <div class="dato"><b>🩺 Condiciones</b><span>${lista(f.condiciones)}</span></div>
+    </div>
+    <details class="plegable"><summary>💊 Medicación (${meds.length})</summary>${htmlMedicacion(d.snapshotMedicacion)}</details>
+    <p class="aviso">Solo lectura. Esta consulta quedó registrada en la auditoría.</p>`;
 });
+
+/** Pestañas del paciente: una sola cosa a la vez en pantalla. */
+function mostrarTabPaciente(nombre) {
+  ['Hoy', 'Trat', 'Ficha', 'Hist'].forEach(t => {
+    $('panelp' + t).classList.toggle('hidden', t !== nombre);
+    $('tabp' + t).classList.toggle('btn-claro', t !== nombre);
+  });
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('[data-tabp]').forEach(b => b.addEventListener('click', () => mostrarTabPaciente(b.dataset.tabp)));
+
+/** Pestañas del panel profesional: cada una conserva el diseño de dos tarjetas. */
+function mostrarTab(nombre) {
+  ['Incidentes', 'Pacientes', 'Agenda'].forEach(t => {
+    $('panel' + t).classList.toggle('hidden', t !== nombre);
+    $('tab' + t).classList.toggle('btn-claro', t !== nombre);
+  });
+}
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  mostrarTab(b.dataset.tab);
+  if (b.dataset.tab === 'Incidentes') cargarIncidentes();
+  if (b.dataset.tab === 'Agenda') cargarAgenda();
+}));
 
 // ------------------------------------------------------------------ 8. Pacientes, tratamientos y agenda (profesional)
 const fmtFecha = f => new Date(f).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -552,7 +586,7 @@ async function cargarAgenda() {
       <button class="btn btn-claro" data-paciente="${c.paciente}" type="button" style="margin-top:6px">Ver ficha</button></li>`).join('') || '<li class="suave">Sin citas.</li>'}</ul></div>`).join('');
 }
 $('btnActualizarAgenda').addEventListener('click', cargarAgenda);
-$('listaAgenda').addEventListener('click', e => { const id = e.target.dataset?.paciente; if (id) verPaciente(id); });
+$('listaAgenda').addEventListener('click', e => { const id = e.target.dataset?.paciente; if (id) { mostrarTab('Pacientes'); verPaciente(id); } });
 
 // ------------------------------------------------------------------ Arranque
 if (token && rol) entrar(); else mostrarVista('auth');

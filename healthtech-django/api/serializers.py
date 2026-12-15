@@ -17,7 +17,7 @@ from .panico import DIAS, NUMERO_EMERGENCIA
 from .permissions import es_admin, rol_de
 
 # Dosis válidas: 1 | 1,5 | 1/2 | 1+1/4  (vacío = sin dosis ese día)
-DOSIS_RE = re.compile(r'^(?:\d{1,2}(?:[.,]\d{1,2})?|[1-9]\d?/[1-9]\d?|\d{1,2}\+[1-9]\d?/[1-9]\d?)$')
+DOSIS_RE = re.compile(r'^(?:\d{1,4}(?:[.,]\d{1,2})?|[1-9]\d?/[1-9]\d?|\d{1,2}\+[1-9]\d?/[1-9]\d?)$')
 # Sanitización de texto libre: sin etiquetas HTML ni caracteres de control.
 PROHIBIDOS_RE = re.compile(r'[<>\x00-\x08\x0b\x0c\x0e-\x1f]')
 
@@ -42,15 +42,24 @@ def valor_numerico_dosis(texto):
     return float(entero) + float(fraccion or 0)
 
 
-def validar_dosis(valor):
+# Unidades de dosis que indica el médico (desplegable): cantidad máxima por toma de cada una.
+UNIDADES_DOSIS = {'mg': 5000, 'ml': 100, 'puff': 10}
+
+
+def maximo_dosis(unidad):
+    """Máximo por toma según la unidad. Tratamientos antiguos (p. ej. «4 mg» de presentación) usan comprimidos."""
+    return UNIDADES_DOSIS.get(str(unidad or '').strip().lower(), DOSIS_MAXIMA)
+
+
+def validar_dosis(valor, maximo=DOSIS_MAXIMA, etiqueta='comprimidos'):
     texto = '' if valor is None else str(valor).strip()
     if isinstance(valor, bool):
         raise serializers.ValidationError('Dosis inválida.')
     if texto and not DOSIS_RE.match(texto):
         raise serializers.ValidationError(f'Dosis inválida: "{texto}". Usa formatos como 1, 1/2 o 1+1/4.')
-    if texto and not 0 < valor_numerico_dosis(texto) <= DOSIS_MAXIMA:
+    if texto and not 0 < valor_numerico_dosis(texto) <= maximo:
         # Corrección encontrada en la prueba CP-05: antes la dosis "0" se aceptaba.
-        raise serializers.ValidationError(f'La dosis debe ser mayor que 0 y de hasta {DOSIS_MAXIMA} comprimidos.')
+        raise serializers.ValidationError(f'La dosis debe ser mayor que 0 y de hasta {maximo} {etiqueta}.')
     return texto
 
 
@@ -204,10 +213,13 @@ class MedicamentoSerializer(serializers.ModelSerializer):
         if faltan or sobran:
             raise serializers.ValidationError(
                 f'Claves inválidas. Faltan: {faltan or "ninguna"}. No permitidas: {sobran or "ninguna"}.')
+        unidad = self.initial_data.get('unidadPastilla') if 'unidadPastilla' in getattr(self, 'initial_data', {}) else getattr(self.instance, 'unidadPastilla', '')
+        maximo = maximo_dosis(unidad)
+        etiqueta = str(unidad).strip().lower() if maximo != DOSIS_MAXIMA or str(unidad).strip().lower() in UNIDADES_DOSIS else 'comprimidos'
         limpio = {}
         for dia in DIAS:
             try:
-                limpio[dia] = validar_dosis(value[dia])
+                limpio[dia] = validar_dosis(value[dia], maximo, etiqueta)
             except serializers.ValidationError as exc:
                 raise serializers.ValidationError({dia: exc.detail})
         if not any(limpio.values()):
@@ -233,10 +245,11 @@ class MedicamentoSerializer(serializers.ModelSerializer):
 # ---------------------------------------------------------------- Tomas
 class RegistroTomaSerializer(serializers.ModelSerializer):
     medicamentoNombre = serializers.CharField(source='medicamento.nombre', read_only=True)
+    medicamentoUnidad = serializers.CharField(source='medicamento.unidadPastilla', read_only=True)
 
     class Meta:
         model = RegistroToma
-        fields = ('id', 'medicamento', 'medicamentoNombre', 'fechaHora', 'horaProgramada', 'estado', 'dosis', 'notas')
+        fields = ('id', 'medicamento', 'medicamentoNombre', 'medicamentoUnidad', 'fechaHora', 'horaProgramada', 'estado', 'dosis', 'notas')
         read_only_fields = ('id',)
 
     def validate_medicamento(self, value):

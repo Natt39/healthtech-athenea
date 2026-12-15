@@ -135,3 +135,33 @@ dialog::backdrop { background: rgba(20, 18, 60, .6); }
 details.ajuste { margin: 0 0 12px; border: 1px solid var(--borde); border-radius: 12px; padding: 8px 12px; background: var(--fondo); }
 details.ajuste summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--primario-oscuro); }
 .toma .orden { font-size: .8rem; color: var(--texto-suave); }
+
+
+/* ---------- Pantalla de emergencia y panel profesional: simple y llamativo ---------- */
+.cabecera-emergencia { text-align: center; margin-bottom: 12px; }
+.cabecera-emergencia h2 { font-size: 1.6rem; color: var(--emergencia); margin: 0; }
+.cabecera-emergencia p { margin: 6px 0 0; color: var(--texto-suave); }
+.icono-grande { font-size: 2.6rem; display: block; }
+.paso { display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 16px; margin: 10px 0; border-radius: 18px;
+  color: var(--blanco); text-decoration: none; font-size: 1.3rem; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 16px rgba(30, 27, 94, .18); }
+.paso small { display: block; font-size: .85rem; font-weight: 500; opacity: .95; margin-top: 4px; }
+.paso .num { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--blanco); display: grid; place-items: center; font-size: 1.5rem; }
+.paso-rojo { background: var(--emergencia); } .paso-rojo .num { color: var(--emergencia); }
+.paso-verde { background: #0B7A4B; } .paso-verde .num { color: #0B7A4B; }
+.plegable { margin-top: 10px; border: 2px solid var(--borde); border-radius: 14px; padding: 4px 12px; background: var(--blanco); }
+.plegable summary { cursor: pointer; font-weight: 600; min-height: 48px; display: flex; align-items: center; color: var(--primario-oscuro); }
+/* Pestañas grandes del panel profesional */
+#vistaProfesional nav .btn, #vistaPaciente nav .btn { flex: 1 1 140px; min-height: 60px; font-size: 1.1rem; }
+/* Datos clave del paciente en emergencia */
+.datos-clave { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 12px 0; }
+.dato { border-radius: 14px; padding: 12px; background: var(--primario-suave); border: 2px solid var(--borde); overflow-wrap: anywhere; }
+.dato b { display: block; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-suave); }
+.dato span { font-size: 1.15rem; font-weight: 700; color: var(--primario-oscuro); }
+.dato.alerta { background: var(--emergencia-suave); border-color: var(--emergencia); } .dato.alerta span { color: var(--emergencia); }
+.cabecera-paciente { border-radius: 16px; padding: 14px; background: var(--emergencia-suave); border: 2px solid var(--emergencia); margin-bottom: 8px; }
+.cabecera-paciente h3 { font-size: 1.4rem; margin: 0; color: var(--emergencia); }
+.contador { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; margin-left: 6px; border-radius: 999px;
+  background: var(--emergencia); color: var(--blanco); font-size: .9rem; font-weight: 700; }
+#vistaPaciente .toma { border-width: 2px; border-radius: 18px; }
+#vistaPaciente .toma .btn { min-height: 56px; font-size: 1.1rem; }
+#mensajeAlarmas { color: var(--texto-suave); font-weight: 400; font-size: .85rem; }

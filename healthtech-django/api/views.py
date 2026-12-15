@@ -158,8 +158,24 @@ class MedicamentoViewSet(MisRecursosMixin, viewsets.ModelViewSet):
         tomas_hoy = RegistroToma.objects.filter(estado='tomada', fechaHora__date=hoy)
         return super().get_queryset().prefetch_related(Prefetch('tomas', queryset=tomas_hoy, to_attr='tomas_hoy'))
 
+    def create(self, request, *args, **kwargs):
+        # Los tratamientos los indica el médico (POST /pacientes/<id>/tratamientos/); el paciente no los crea.
+        if not es_admin(request.user):
+            raise PermissionDenied('Los tratamientos los indica tu médico. Tú puedes cambiar los horarios de tus tomas.')
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         serializer.save(usuario=self.request.user)
+
+    def update(self, request, *args, **kwargs):
+        self.get_object()                                  # 404 si el tratamiento es de otra persona
+        # El paciente solo puede cambiar los horarios (horas) de sus tomas; nombre, unidad y dosis son del médico.
+        if not es_admin(request.user):
+            extra = set(request.data.keys()) - {'horas'}
+            if extra or 'horas' not in request.data:
+                raise ValidationError({'horas': ['Solo puedes cambiar los horarios de tus tomas (campo «horas»).']})
+            kwargs['partial'] = True
+        return super().update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         """

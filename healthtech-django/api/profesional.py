@@ -112,9 +112,17 @@ class PacienteDetalleView(APIView):
         })
 
 
+class EsEnfermeria(BasePermission):
+    message = 'Solo enfermería puede cambiar los horarios de las tomas de un paciente.'
+
+    def has_permission(self, request, view):
+        u = request.user
+        return bool(u and u.is_authenticated and (es_admin(u) or rol_de(u) == PerfilUsuario.Rol.ENFERMERIA))
+
+
 class PacienteTratamientoView(APIView):
-    """POST /pacientes/<id>/tratamientos/ — el profesional indica un tratamiento; queda en el pastillero del paciente."""
-    permission_classes = [IsAuthenticated, EsProfesional]
+    """POST /pacientes/<id>/tratamientos/ — SOLO el médico indica un tratamiento; queda en el pastillero del paciente."""
+    permission_classes = [IsAuthenticated, EsMedico]
 
     def post(self, request, pk):
         paciente = paciente_o_404(pk)
@@ -123,6 +131,23 @@ class PacienteTratamientoView(APIView):
         med = serializer.save(usuario=paciente)
         registrar(request.user, paciente, 'crear_tratamiento', f'medicamento:{med.pk}')
         return Response(MedicamentoSerializer(med, context={'request': request}).data, status=status.HTTP_201_CREATED)
+
+
+class PacienteHorarioView(APIView):
+    """PATCH /pacientes/<id>/tratamientos/<mid>/ — enfermería cambia SOLO los horarios (horas) de las tomas."""
+    permission_classes = [IsAuthenticated, EsEnfermeria]
+
+    def patch(self, request, pk, mid):
+        paciente = paciente_o_404(pk)
+        med = get_object_or_404(Medicamento, pk=mid, usuario=paciente)
+        extra = set(request.data.keys()) - {'horas'}
+        if extra or 'horas' not in request.data:
+            return Response({'horas': ['Solo se pueden cambiar los horarios (campo «horas»).']}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = MedicamentoSerializer(med, data={'horas': request.data['horas']}, partial=True, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        registrar(request.user, paciente, 'cambiar_horario', f'medicamento:{med.pk}')
+        return Response(MedicamentoSerializer(med, context={'request': request}).data)
 
 
 class CitasView(APIView):

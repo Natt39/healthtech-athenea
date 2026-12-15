@@ -43,7 +43,17 @@ class BaseTest(APITestCase):
         self.admin = crear_usuario('admin@correo.cl', is_staff=True, is_superuser=True)
 
     def login(self, user):
+        self._usuario = user
         self.client.force_authenticate(user)
+
+    def post_med(self, cuerpo, paciente=None, **kw):
+        """Crea un tratamiento como lo hace la app: lo indica el MÉDICO (el paciente no puede). Devuelve la respuesta
+        y deja la sesión como estaba."""
+        antes = getattr(self, '_usuario', None)
+        self.client.force_authenticate(self.medico)
+        r = self.client.post(f'{BASE}/pacientes/{(paciente or self.ana).pk}/tratamientos/', cuerpo, **kw)
+        self.client.force_authenticate(antes)
+        return r
 
     def crear_med(self, user, **cambios):
         datos = medicamento_payload(**cambios)
@@ -241,20 +251,19 @@ class MedicamentoTests(BaseTest):
         self.login(self.ana)
 
     def test_crud_completo(self):
-        r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload())
+        r = self.post_med( medicamento_payload())
         self.assertEqual(r.status_code, 201)
         pk = r.json()['data']['id']
         self.assertEqual(r.json()['data']['usuario'], self.ana.id)
 
         self.assertEqual(self.client.get(f'{BASE}/medicamentos/{pk}/').status_code, 200)
 
-        r = self.client.put(f'{BASE}/medicamentos/{pk}/', medicamento_payload(nombre='Sintrom'))
+        # El paciente solo puede cambiar los horarios: nombre, unidad y dosis son del médico.
+        self.assertEqual(self.client.put(f'{BASE}/medicamentos/{pk}/', medicamento_payload(nombre='Sintrom')).status_code, 400)
+        self.assertEqual(self.client.patch(f'{BASE}/medicamentos/{pk}/', {'unidadPastilla': '1 mg'}).status_code, 400)
+        r = self.client.patch(f'{BASE}/medicamentos/{pk}/', {'horas': ['09:00', '21:00']}, format='json')
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()['data']['nombre'], 'Sintrom')
-
-        r = self.client.patch(f'{BASE}/medicamentos/{pk}/', {'unidadPastilla': '1 mg'})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()['data']['unidadPastilla'], '1 mg')
+        self.assertEqual(r.json()['data']['horas'], ['09:00', '21:00'])
 
         # En curso: no se puede eliminar. Al terminar, se archiva (queda en el historial).
         self.assertEqual(self.client.delete(f'{BASE}/medicamentos/{pk}/').status_code, 400)
@@ -265,7 +274,7 @@ class MedicamentoTests(BaseTest):
         self.assertFalse(Medicamento.objects.get(pk=pk).activo)
 
     def test_el_dueno_y_la_confirmacion_no_se_pueden_falsear(self):
-        r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(
+        r = self.post_med( medicamento_payload(
             usuario=self.beto.id, confirmadaHoy=True, fechaUltimaConfirmacion='2026-01-01'))
         self.assertEqual(r.status_code, 201)
         med = Medicamento.objects.get(pk=r.json()['data']['id'])
@@ -288,13 +297,13 @@ class MedicamentoTests(BaseTest):
                 proximoControl=(timezone.localdate() - timedelta(days=3)).isoformat()),
         }
         for nombre, payload in casos.items():
-            r = self.client.post(f'{BASE}/medicamentos/', payload)
+            r = self.post_med( payload)
             self.assertEqual(r.status_code, 400, nombre)
             self.assertFalse(r.json()['ok'], nombre)
             self.assertEqual(r.json()['error']['code'], 'validation_error', nombre)
 
     def test_dosis_validas_se_normalizan(self):
-        r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(
+        r = self.post_med( medicamento_payload(
             horarioSemanal={**SEMANA, 'lunes': 1, 'sabado': None}))
         self.assertEqual(r.status_code, 201)
         horario = r.json()['data']['horarioSemanal']
@@ -302,7 +311,7 @@ class MedicamentoTests(BaseTest):
         self.assertEqual(horario['sabado'], '')
 
     def test_json_malformado_400(self):
-        r = self.client.post(f'{BASE}/medicamentos/', '{esto no es json', content_type='application/json')
+        r = self.post_med( '{esto no es json', content_type='application/json')
         self.assertEqual(r.status_code, 400)
         self.assertFalse(r.json()['ok'])
 
@@ -419,13 +428,13 @@ class DosisLimitesTests(BaseTest):
     def test_dosis_cero_o_excesiva_se_rechaza_400(self):
         self.login(self.ana)
         for dosis in ('0', '00', '0,0', '25', '11'):
-            r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(horarioSemanal={**SEMANA, 'lunes': dosis}))
+            r = self.post_med( medicamento_payload(horarioSemanal={**SEMANA, 'lunes': dosis}))
             self.assertEqual(r.status_code, 400, dosis)
 
     def test_dosis_limite_validas(self):
         self.login(self.ana)
         for dosis in ('1/4', '0,5', '10', '1+1/2'):
-            r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(horarioSemanal={**SEMANA, 'lunes': dosis}))
+            r = self.post_med( medicamento_payload(horarioSemanal={**SEMANA, 'lunes': dosis}))
             self.assertEqual(r.status_code, 201, dosis)
 
 
@@ -435,8 +444,8 @@ class PatologiaYDuplicadosTests(BaseTest):
         self.login(self.ana)
 
     def test_crea_medicamento_con_patologia_y_reutiliza_el_catalogo(self):
-        r1 = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(patologia='Hipertensión'))
-        r2 = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(nombre='Enalapril', patologia='hipertensión'))
+        r1 = self.post_med( medicamento_payload(patologia='Hipertensión'))
+        r2 = self.post_med( medicamento_payload(nombre='Enalapril', patologia='hipertensión'))
         self.assertEqual(r1.status_code, 201)
         self.assertEqual(r1.json()['data']['patologia'], 'Hipertensión')
         self.assertEqual(r2.json()['data']['patologia'], 'Hipertensión')   # mismo registro del catálogo
@@ -444,11 +453,11 @@ class PatologiaYDuplicadosTests(BaseTest):
         self.assertEqual(Patologia.objects.count(), 1)
 
     def test_patologia_con_etiquetas_html_se_rechaza_400(self):
-        r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload(patologia='<script>x</script>'))
+        r = self.post_med( medicamento_payload(patologia='<script>x</script>'))
         self.assertEqual(r.status_code, 400)
 
     def test_medicamento_sin_patologia_es_valido(self):
-        r = self.client.post(f'{BASE}/medicamentos/', medicamento_payload())
+        r = self.post_med( medicamento_payload())
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.json()['data']['patologia'], '')
 
@@ -688,7 +697,7 @@ class VariasTomasTests(BaseTest):
 
     def crear(self, **extra):
         cuerpo = medicamento_payload(nombre='Amoxicilina', patologia='Rinosinusitis', **extra)
-        return self.client.post(f'{BASE}/medicamentos/', cuerpo)
+        return self.post_med( cuerpo)
 
     def test_crea_tratamiento_con_tres_tomas_ordenadas(self):
         r = self.crear(horas=['20:00', '08:00', '14:00'])
@@ -704,7 +713,7 @@ class VariasTomasTests(BaseTest):
     def test_sin_hora_alguna_da_400(self):
         cuerpo = medicamento_payload()
         cuerpo.pop('horaProgramada', None)
-        self.assertEqual(self.client.post(f'{BASE}/medicamentos/', cuerpo).status_code, 400)
+        self.assertEqual(self.post_med( cuerpo).status_code, 400)
 
     def test_horas_invalidas_dan_400(self):
         for horas in (['25:00'], ['8:00'], ['08:00', '08:00'], ['a'] , ['08:00'] * 7, ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00'], []):
@@ -781,7 +790,9 @@ class HistorialTratamientosTests(BaseTest):
         corta = (antes - timedelta(days=1)).isoformat()
         self.assertEqual(self.client.patch(self.url, {'fechaFin': corta}).status_code, 400)
         larga = (antes + timedelta(days=5)).isoformat()
-        self.assertEqual(self.client.patch(self.url, {'fechaFin': larga}).status_code, 200)
+        self.assertEqual(self.client.patch(self.url, {'fechaFin': larga}).status_code, 400)   # el paciente solo cambia horarios
+        self.login(self.admin)                                                                   # la validación de duración sigue vigente
+        self.assertEqual(Medicamento.objects.get(pk=self.med.pk).fechaFin, antes)
 
     def test_terminado_se_elimina_y_queda_en_el_historial(self):
         RegistroToma.objects.create(medicamento=self.med)
@@ -854,16 +865,44 @@ class PanelProfesionalTests(BaseTest):
         self.assertEqual(self.client.get(f'{BASE}/pacientes/{self.medico.pk}/').status_code, 404)
         self.assertEqual(self.client.get(f'{BASE}/pacientes/99999/').status_code, 404)
 
-    def test_enfermeria_agrega_tratamiento_y_el_paciente_lo_ve(self):
+    def test_solo_el_medico_indica_tratamientos_y_el_paciente_lo_ve(self):
         self.login(self.enfermera)
+        self.assertEqual(self.client.post(f'{BASE}/pacientes/{self.ana.pk}/tratamientos/', medicamento_payload(), format='json').status_code, 403)
+        self.login(self.ana)
+        self.assertEqual(self.client.post(f'{BASE}/medicamentos/', medicamento_payload(), format='json').status_code, 403)
+        self.login(self.medico)
         r = self.client.post(f'{BASE}/pacientes/{self.ana.pk}/tratamientos/', medicamento_payload(nombre='Losartán', horas=['08:00', '20:00']), format='json')
         self.assertEqual(r.status_code, 201)
         self.assertEqual(Medicamento.objects.get(nombre='Losartán').usuario, self.ana)
-        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.enfermera, paciente=self.ana, accion='crear_tratamiento').exists())
+        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.medico, paciente=self.ana, accion='crear_tratamiento').exists())
         self.login(self.ana)
-        nombres = [m['nombre'] for m in self.datos(self.client.get(f'{BASE}/medicamentos/'))['results']] if 'results' in self.datos(self.client.get(f'{BASE}/medicamentos/')) else None
-        self.assertIsNotNone(nombres)
+        nombres = [m['nombre'] for m in self.datos(self.client.get(f'{BASE}/medicamentos/'))['results']]
         self.assertIn('Losartán', nombres)
+
+    def test_paciente_y_enfermeria_cambian_horarios_pero_el_medico_no(self):
+        med = self.crear_med(self.ana)
+        url = f'{BASE}/pacientes/{self.ana.pk}/tratamientos/{med.pk}/'
+        self.login(self.enfermera)
+        r = self.client.patch(url, {'horas': ['07:30', '19:30']}, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Medicamento.objects.get(pk=med.pk).horas, ['07:30', '19:30'])
+        self.assertTrue(AuditoriaAcceso.objects.filter(actor=self.enfermera, paciente=self.ana, accion='cambiar_horario').exists())
+        self.assertEqual(self.client.patch(url, {'nombre': 'X'}, format='json').status_code, 400)       # solo horarios
+        self.assertEqual(self.client.patch(url, {'horas': ['25:00']}, format='json').status_code, 400)  # hora inválida
+        self.login(self.medico)
+        self.assertEqual(self.client.patch(url, {'horas': ['10:00']}, format='json').status_code, 403)  # el médico no lo necesita
+        self.login(self.ana)
+        self.assertEqual(self.client.patch(url, {'horas': ['10:00']}, format='json').status_code, 403)  # el paciente usa su propia ruta
+        self.assertEqual(self.client.patch(f'{BASE}/medicamentos/{med.pk}/', {'horas': ['10:00']}, format='json').status_code, 200)
+
+    def test_unidades_mg_ml_puff_con_sus_maximos(self):
+        casos = [('mg', '500', 201), ('mg', '6000', 400), ('ml', '2.5', 201), ('ml', '101', 400),
+                 ('puff', '2', 201), ('puff', '11', 400)]
+        for unidad, dosis, esperado in casos:
+            with self.subTest(unidad=unidad, dosis=dosis):
+                r = self.post_med(medicamento_payload(nombre=f'Med {unidad} {dosis}', unidadPastilla=unidad,
+                                                      horarioSemanal={**SEMANA, 'lunes': dosis}), format='json')
+                self.assertEqual(r.status_code, esperado)
 
     def test_tratamiento_del_profesional_valida_dosis(self):
         self.login(self.medico)
